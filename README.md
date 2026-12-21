@@ -41,7 +41,7 @@ git clone <your-repo-url>
 cd <repo-folder>
 ```
 
-1. Open the project folder in **Android Studio** (JDK 17+ required).
+1. Open the project folder in **Android Studio** (JDK 21 recommended — Robolectric unit tests on SDK 36 need Java 21).
 2. Let Gradle sync all dependencies automatically.
 3. Click **Run** on an Android device or emulator (Android 8.0+ recommended). No API keys or `.env` configuration needed.
 
