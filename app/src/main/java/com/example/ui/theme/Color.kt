@@ -25,5 +25,6 @@ val SonoraIndigoGlow = Color(0xFF4F6BFF)
 val SonoraTextPrimary = Color(0xFFF5F7FA)
 val SonoraTextSecondary = Color(0xFF9AA3B5)
 val SonoraTextMuted = Color(0xFF687082)
-val SonoraOutline = Color(0xFF2A2F3B)
+// ≥3:1 against every surface token (WCAG 1.4.11): used for input, chip and outlined-button borders.
+val SonoraOutline = Color(0xFF6B7488)
 val SonoraOutlineSubtle = Color(0x1AFFFFFF)

@@ -75,14 +75,28 @@ class SonoraViewModel(
     private val _pendingTab = MutableStateFlow<SonoraTab?>(null)
     val pendingTab: StateFlow<SonoraTab?> = _pendingTab.asStateFlow()
 
-    private val _events = MutableSharedFlow<String>()
-    val events: SharedFlow<String> = _events.asSharedFlow()
+    private val _events = MutableSharedFlow<UiMessage>()
+    val events: SharedFlow<UiMessage> = _events.asSharedFlow()
 
     init {
         playbackController.connect()
         downloadManager.warmUp()
         viewModelScope.launch {
-            downloadManager.messages.collect { emitMessage(it) }
+            downloadManager.messages.collect { event ->
+                val retryId = event.retryTaskId
+                _events.emit(
+                    if (retryId != null) {
+                        UiMessage(
+                            text = event.message,
+                            isError = true,
+                            actionLabel = "Retry",
+                            onAction = { downloadManager.retry(retryId) },
+                        )
+                    } else {
+                        UiMessage(event.message)
+                    }
+                )
+            }
         }
         viewModelScope.launch {
             repository.ensureSeeded()
@@ -268,7 +282,7 @@ class SonoraViewModel(
                 true
             }
             EnqueueResult.INVALID_LINK -> {
-                emitMessage("Paste a YouTube link (youtube.com or youtu.be)")
+                emitMessage("That isn't a link Sonora can download. Paste a youtube.com or youtu.be link.", isError = true)
                 false
             }
         }
@@ -306,8 +320,8 @@ class SonoraViewModel(
         }
     }
 
-    private fun emitMessage(message: String) {
-        viewModelScope.launch { _events.emit(message) }
+    private fun emitMessage(message: String, isError: Boolean = false) {
+        viewModelScope.launch { _events.emit(UiMessage(message, isError = isError)) }
     }
 
     class Factory(
@@ -322,3 +336,14 @@ class SonoraViewModel(
         }
     }
 }
+
+/**
+ * A snackbar message. Errors and messages with an action stay on screen longer (WCAG 2.2.1),
+ * and failed downloads offer a Retry action.
+ */
+data class UiMessage(
+    val text: String,
+    val isError: Boolean = false,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null,
+)

@@ -144,7 +144,10 @@ Effort: **S** ≤ ½ day · **M** 1–2 days · **L** 3–5 days
 - Run at fontScale 2.0 and with "Remove animations" on.
 - Run Accessibility Scanner on each screen.
 
-### Phase 1 — Critical fixes and quick wins (1 sprint)
+### Phase 1 — Critical fixes and quick wins (1 sprint) ✅ Implemented
+
+> All Phase 1 items are implemented. `AccessibilitySemanticsTest` (Robolectric) checks the track-row,
+> heading and spoken-duration semantics in CI. A device TalkBack pass (Phase 0) is still recommended.
 
 | Item | Findings | Effort | Done when |
 |------|----------|--------|-----------|

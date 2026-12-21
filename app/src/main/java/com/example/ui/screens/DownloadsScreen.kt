@@ -87,6 +87,7 @@ import com.example.data.download.YtDlpEngineStatus
 import com.example.data.local.AudioSourceType
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.a11yHeading
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TrackRowItem
@@ -157,7 +158,7 @@ fun DownloadsScreen(
     ) {
         item {
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Text(text = "Downloads", style = MaterialTheme.typography.displaySmall)
+                Text(text = "Downloads", style = MaterialTheme.typography.displaySmall, modifier = Modifier.a11yHeading())
                 Text(
                     text = "${offlineSongs.size} tracks ready offline · ${formatFileSize(totalBytes)}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -186,7 +187,7 @@ fun DownloadsScreen(
                     Text(
                         text = "Download queue",
                         style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.a11yHeading().weight(1f),
                     )
                     if (hasFinished) {
                         TextButton(
@@ -386,7 +387,7 @@ private fun YouTubeDownloaderCard(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.6f),
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.6f),
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.10f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -512,6 +513,7 @@ private fun DownloadTaskRow(
                 ) {
                     ArtworkImage(
                         artworkKey = task.thumbnailUrl ?: "img_album_pulse",
+                        contentDescription = null,
                         modifier = Modifier.size(48.dp),
                     )
                     if (task.status == DownloadStatus.COMPLETED) {

@@ -48,6 +48,7 @@ import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.a11yHeading
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TrackRowItem
@@ -109,6 +110,7 @@ fun ArtistDetailScreen(
                 }
                 ArtworkImage(
                     artworkKey = artist.artworkKey,
+                    contentDescription = null,
                     modifier = Modifier
                         .size(164.dp)
                         .shadow(20.dp, CircleShape)
@@ -119,6 +121,7 @@ fun ArtistDetailScreen(
                     text = artist.name,
                     style = MaterialTheme.typography.displaySmall,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.a11yHeading(),
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -204,6 +207,7 @@ fun ArtistDetailScreen(
                             ) {
                                 ArtworkImage(
                                     artworkKey = album.artworkKey,
+                                    contentDescription = null,
                                     modifier = Modifier
                                         .size(152.dp)
                                         .clip(RoundedCornerShape(14.dp)),

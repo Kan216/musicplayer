@@ -32,6 +32,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,7 +87,9 @@ fun SectionHeader(
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .a11yHeading(),
         )
         if (actionLabel != null && onActionClick != null) {
             Text(
@@ -162,6 +172,27 @@ fun TrackRowItem(
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val isYouTube = song.sourceType == AudioSourceType.YOUTUBE_DISCOVERY
+    val likeLabel = if (isLiked) stringResource(R.string.cd_unlike) else stringResource(R.string.cd_like)
+    val moreLabel = stringResource(R.string.cd_more_options)
+    val clickLabel = if (isYouTube) "open on YouTube" else "play"
+    val onRowClick = onClick
+    // One TalkBack stop per track: full spoken label, state, and Like / More as custom actions.
+    val spokenLabel = buildString {
+        rank?.let { append("$it. ") }
+        append(song.title)
+        append(", ")
+        append(song.artistName)
+        if (song.durationMs > 0L) append(", ${formatSpokenDuration(song.durationMs)}")
+    }
+    val spokenState = buildList {
+        if (isCurrent) add(if (isPlaying) "now playing" else "paused")
+        if (isLiked) add("liked")
+        when {
+            isYouTube -> add("opens on YouTube")
+            song.isOfflineAvailable -> add("available offline")
+        }
+    }.joinToString(", ")
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -169,9 +200,24 @@ fun TrackRowItem(
             .background(
                 if (isCurrent) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent
             )
-            .clickable(onClick = onClick)
-            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
             .testTag("track_row_${song.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+    Row(
+        modifier = Modifier
+            .weight(1f)
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, top = 8.dp, bottom = 8.dp)
+            .clearAndSetSemantics {
+                contentDescription = spokenLabel
+                if (spokenState.isNotEmpty()) stateDescription = spokenState
+                role = Role.Button
+                this.onClick(label = clickLabel) { onRowClick(); true }
+                customActions = listOf(
+                    CustomAccessibilityAction(likeLabel) { onLikeToggle(); true },
+                    CustomAccessibilityAction(moreLabel) { onMoreClick(); true },
+                )
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (rank != null) {
@@ -200,6 +246,7 @@ fun TrackRowItem(
         Box(modifier = Modifier.size(52.dp)) {
             ArtworkImage(
                 artworkKey = song.artworkKey,
+                contentDescription = null, // decorative: the row label names the track
                 modifier = Modifier
                     .size(52.dp)
                     .clip(RoundedCornerShape(10.dp)),
@@ -273,13 +320,17 @@ fun TrackRowItem(
                 )
             }
         }
+    }
 
         if (trailingContent != null) {
-            trailingContent()
+            Box(modifier = Modifier.padding(end = 4.dp)) { trailingContent() }
         } else {
+            // Reachable for TalkBack via the row's custom actions; hidden here to avoid duplicate stops.
             IconButton(
                 onClick = onLikeToggle,
-                modifier = Modifier.testTag("like_track_${song.id}"),
+                modifier = Modifier
+                    .testTag("like_track_${song.id}")
+                    .clearAndSetSemantics {},
             ) {
                 Icon(
                     imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
@@ -290,7 +341,10 @@ fun TrackRowItem(
             }
             IconButton(
                 onClick = onMoreClick,
-                modifier = Modifier.testTag("more_track_${song.id}"),
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .testTag("more_track_${song.id}")
+                    .clearAndSetSemantics {},
             ) {
                 Icon(
                     imageVector = Icons.Filled.MoreVert,

@@ -45,6 +45,7 @@ import com.example.R
 import com.example.data.local.AlbumEntity
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.a11yHeading
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.TrackRowItem
 import com.example.ui.components.formatDuration
@@ -106,6 +107,7 @@ fun AlbumDetailScreen(
                 Spacer(Modifier.height(6.dp))
                 ArtworkImage(
                     artworkKey = album.artworkKey,
+                    contentDescription = null,
                     modifier = Modifier
                         .size(208.dp)
                         .shadow(20.dp, RoundedCornerShape(24.dp))
@@ -124,6 +126,7 @@ fun AlbumDetailScreen(
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.a11yHeading(),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(

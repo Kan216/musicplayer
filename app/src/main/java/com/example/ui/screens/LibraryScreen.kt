@@ -54,6 +54,7 @@ import com.example.data.local.AudioSourceType
 import com.example.data.local.PlaylistSummary
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.a11yHeading
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.TrackRowItem
 
@@ -135,7 +136,7 @@ fun LibraryScreen(
                 Text(
                     text = "Your Library",
                     style = MaterialTheme.typography.displaySmall,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.a11yHeading().weight(1f),
                 )
                 IconButton(
                     onClick = onImportAudioClick,
@@ -277,6 +278,7 @@ fun LibraryScreen(
                 ) {
                     ArtworkImage(
                         artworkKey = pl.artworkKey,
+                        contentDescription = null,
                         modifier = Modifier
                             .size(58.dp)
                             .clip(RoundedCornerShape(12.dp)),
@@ -341,6 +343,7 @@ fun LibraryScreen(
                     ) {
                         ArtworkImage(
                             artworkKey = album.artworkKey,
+                            contentDescription = null,
                             modifier = Modifier
                                 .size(58.dp)
                                 .clip(RoundedCornerShape(12.dp)),
@@ -374,6 +377,7 @@ fun LibraryScreen(
                 ) {
                     ArtworkImage(
                         artworkKey = artist.artworkKey,
+                        contentDescription = null,
                         modifier = Modifier
                             .size(58.dp)
                             .clip(CircleShape),

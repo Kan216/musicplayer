@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -47,8 +48,10 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -206,14 +209,34 @@ fun SonoraApp(viewModel: SonoraViewModel) {
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { msg ->
-            snackbarHostState.showSnackbar(msg)
+            val result = snackbarHostState.showSnackbar(
+                message = msg.text,
+                actionLabel = msg.actionLabel,
+                withDismissAction = msg.isError,
+                duration = if (msg.isError || msg.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) msg.onAction?.invoke()
         }
     }
 
     LaunchedEffect(playbackState.errorMessage) {
         val err = playbackState.errorMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(err)
+        snackbarHostState.showSnackbar(
+            message = err,
+            withDismissAction = true,
+            duration = SnackbarDuration.Long,
+        )
         viewModel.clearPlaybackError()
+    }
+
+    // Android convention: Back from a top-level tab returns to the start tab before leaving the app.
+    // Registered before the screens so detail screens and overlays (which add their own
+    // BackHandlers later in composition) still take precedence.
+    BackHandler(
+        enabled = currentTab != SonoraTab.HOME &&
+            openPlaylistId == null && openAlbumId == null && openArtistId == null,
+    ) {
+        currentTab = SonoraTab.HOME
     }
 
     BoxWithConstraints(

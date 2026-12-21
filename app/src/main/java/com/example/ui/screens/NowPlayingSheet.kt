@@ -67,6 +67,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -76,6 +81,8 @@ import com.example.R
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
 import com.example.playback.RepeatModeState
+import com.example.ui.components.a11yHeading
+import com.example.ui.components.formatSpokenDuration
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.SourceQualityBadge
 import com.example.ui.components.formatDuration
@@ -205,6 +212,7 @@ fun NowPlayingScreen(
                         var totalDrag = remember { 0f }
                         ArtworkImage(
                             artworkKey = song.artworkKey,
+                            contentDescription = "Artwork for ${song.albumTitle}",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(1f)
@@ -285,7 +293,9 @@ fun NowPlayingScreen(
                                                 color = MaterialTheme.colorScheme.primaryContainer,
                                             ) {
                                                 Text(
-                                                    text = "SYNCED · TAP TO SEEK",
+                                                    // Line timing is estimated from playback progress (no .lrc timestamps yet),
+                                                    // so don't claim the lyrics are synced.
+                                                    text = "Approximate timing",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -324,7 +334,7 @@ fun NowPlayingScreen(
                                                 if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                                                 else Color.Transparent
                                             )
-                                            .clickable(enabled = hasLyrics) {
+                                            .clickable(enabled = hasLyrics, onClickLabel = "jump to this line") {
                                                 onSeek(lineTimeMs)
                                             }
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -384,6 +394,7 @@ fun NowPlayingScreen(
                                         ) {
                                             ArtworkImage(
                                                 artworkKey = item.artworkKey,
+                                                contentDescription = null,
                                                 modifier = Modifier
                                                     .size(44.dp)
                                                     .clip(RoundedCornerShape(8.dp)),
@@ -438,6 +449,7 @@ fun NowPlayingScreen(
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.a11yHeading(),
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -494,10 +506,16 @@ fun NowPlayingScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("now_playing_slider"),
+                    .testTag("now_playing_slider")
+                    .semantics {
+                        contentDescription = "Seek"
+                        stateDescription = "${formatSpokenDuration(displayPositionMs)} of ${formatSpokenDuration(playbackState.durationMs)}"
+                    },
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics {},
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
@@ -522,11 +540,13 @@ fun NowPlayingScreen(
             ) {
                 IconButton(
                     onClick = onToggleShuffle,
-                    modifier = Modifier.testTag("now_playing_shuffle"),
+                    modifier = Modifier
+                        .testTag("now_playing_shuffle")
+                        .semantics { stateDescription = if (playbackState.shuffleEnabled) "On" else "Off" },
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Shuffle,
-                        contentDescription = stringResource(R.string.cd_shuffle),
+                        contentDescription = "Shuffle",
                         tint = if (playbackState.shuffleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(24.dp),
                     )
@@ -572,11 +592,19 @@ fun NowPlayingScreen(
                 }
                 IconButton(
                     onClick = onCycleRepeat,
-                    modifier = Modifier.testTag("now_playing_repeat"),
+                    modifier = Modifier
+                        .testTag("now_playing_repeat")
+                        .semantics {
+                            stateDescription = when (playbackState.repeatMode) {
+                                RepeatModeState.OFF -> "Off"
+                                RepeatModeState.ALL -> "All"
+                                RepeatModeState.ONE -> "One"
+                            }
+                        },
                 ) {
                     Icon(
                         imageVector = if (playbackState.repeatMode == RepeatModeState.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                        contentDescription = stringResource(R.string.cd_repeat),
+                        contentDescription = "Repeat",
                         tint = if (playbackState.repeatMode != RepeatModeState.OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(24.dp),
                     )
@@ -597,7 +625,9 @@ fun NowPlayingScreen(
                     },
                     shape = RoundedCornerShape(50),
                     color = if (mode == PlayerOverlayMode.LYRICS) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = 0.08f),
-                    modifier = Modifier.testTag("now_playing_lyrics_toggle"),
+                    modifier = Modifier
+                        .testTag("now_playing_lyrics_toggle")
+                        .semantics { selected = mode == PlayerOverlayMode.LYRICS },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -606,7 +636,7 @@ fun NowPlayingScreen(
                     ) {
                         Icon(
                             Icons.Filled.Lyrics,
-                            contentDescription = stringResource(R.string.cd_lyrics),
+                            contentDescription = null,
                             tint = if (mode == PlayerOverlayMode.LYRICS) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(18.dp),
                         )
@@ -624,7 +654,9 @@ fun NowPlayingScreen(
                     },
                     shape = RoundedCornerShape(50),
                     color = if (mode == PlayerOverlayMode.QUEUE) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = 0.08f),
-                    modifier = Modifier.testTag("now_playing_queue_toggle"),
+                    modifier = Modifier
+                        .testTag("now_playing_queue_toggle")
+                        .semantics { selected = mode == PlayerOverlayMode.QUEUE },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -633,7 +665,7 @@ fun NowPlayingScreen(
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.QueueMusic,
-                            contentDescription = stringResource(R.string.cd_queue),
+                            contentDescription = null,
                             tint = if (mode == PlayerOverlayMode.QUEUE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(18.dp),
                         )

@@ -52,6 +52,7 @@ import com.example.R
 import com.example.data.local.ArtistEntity
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.a11yHeading
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TrackRowItem
@@ -123,6 +124,7 @@ fun ExploreScreen(
                 Text(
                     text = "Explore",
                     style = MaterialTheme.typography.displaySmall,
+                    modifier = Modifier.a11yHeading(),
                 )
                 OutlinedTextField(
                     value = query,
@@ -152,7 +154,7 @@ fun ExploreScreen(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.08f),
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -394,6 +396,7 @@ fun ExploreScreen(
                             ) {
                                 ArtworkImage(
                                     artworkKey = artist.artworkKey,
+                                    contentDescription = null,
                                     modifier = Modifier
                                         .size(104.dp)
                                         .clip(CircleShape),

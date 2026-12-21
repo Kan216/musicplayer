@@ -79,6 +79,10 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -340,7 +344,7 @@ fun YouTubeBrowserScreen(
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                             focusedBorderColor = MaterialTheme.colorScheme.tertiary,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.08f),
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -674,7 +678,12 @@ private fun ModeTogglePill(
         onClick = onClick,
         shape = RoundedCornerShape(50),
         color = if (selected) MaterialTheme.colorScheme.tertiary else Color.Transparent,
-        modifier = Modifier.testTag(tag),
+        modifier = Modifier
+            .testTag(tag)
+            .semantics {
+                this.selected = selected
+                role = Role.Tab
+            },
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

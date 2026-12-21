@@ -68,6 +68,9 @@ data class YtDlpDownload(
 
 enum class EnqueueResult { STARTED, ALREADY_ACTIVE, INVALID_LINK }
 
+/** A user-facing message; [retryTaskId] is set when the message reports a failed download. */
+data class DownloadEvent(val message: String, val retryTaskId: String? = null)
+
 /**
  * Downloads audio with yt-dlp (via youtubedl-android's embedded Python runtime) and registers the
  * result in the music library. Lives in the application scope so downloads continue while the user
@@ -88,8 +91,8 @@ class YtDlpDownloadManager(
     private val _downloads = MutableStateFlow<List<YtDlpDownload>>(emptyList())
     val downloads: StateFlow<List<YtDlpDownload>> = _downloads.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    private val _messages = MutableSharedFlow<DownloadEvent>(extraBufferCapacity = 8)
+    val messages: SharedFlow<DownloadEvent> = _messages.asSharedFlow()
 
     private val engineReady = CompletableDeferred<Boolean>()
     private val warmUpStarted = AtomicBoolean(false)
@@ -132,7 +135,7 @@ class YtDlpDownloadManager(
         warmUp()
         scope.launch(Dispatchers.IO) {
             if (!engineReady.await()) {
-                _messages.tryEmit("yt-dlp is not available on this device")
+                _messages.tryEmit(DownloadEvent("yt-dlp is not available on this device"))
                 return@launch
             }
             runUpdate(userInitiated = true)
@@ -141,7 +144,7 @@ class YtDlpDownloadManager(
 
     private suspend fun runUpdate(userInitiated: Boolean) = engineMutex.withLock {
         if (_downloads.value.any { it.status.isActive && it.status != DownloadStatus.QUEUED }) {
-            if (userInitiated) _messages.tryEmit("Finish or cancel active downloads before updating")
+            if (userInitiated) _messages.tryEmit(DownloadEvent("Finish or cancel active downloads before updating"))
             return@withLock
         }
         val before = _engine.value
@@ -152,15 +155,15 @@ class YtDlpDownloadManager(
             val version = currentVersion()
             _engine.value = YtDlpEngineStatus(EngineState.READY, version = version)
             if (userInitiated) {
-                _messages.tryEmit(
+                _messages.tryEmit(DownloadEvent(
                     if (status == YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE) "yt-dlp is up to date ($version)"
                     else "yt-dlp updated to $version"
-                )
+                ))
             }
         } catch (t: Throwable) {
             Log.w(TAG, "yt-dlp update failed", t)
             _engine.value = before.copy(state = EngineState.READY, message = null)
-            if (userInitiated) _messages.tryEmit("Couldn't update yt-dlp: ${t.shortMessage()}")
+            if (userInitiated) _messages.tryEmit(DownloadEvent("Couldn't update yt-dlp: ${t.shortMessage()}"))
         }
     }
 
@@ -245,7 +248,7 @@ class YtDlpDownloadManager(
                         it.copy(status = DownloadStatus.COMPLETED, progress = 1f, songId = existingSong.id, title = existingSong.title)
                     }
                     notifier.cancel(id)
-                    _messages.tryEmit("\"${existingSong.title}\" is already downloaded")
+                    _messages.tryEmit(DownloadEvent("\"${existingSong.title}\" is already downloaded"))
                     return
                 }
             }
@@ -342,7 +345,7 @@ class YtDlpDownloadManager(
                 )
                 updateTask(id) { it.copy(status = DownloadStatus.COMPLETED, songId = song.id, title = song.title) }
                 _downloads.value.firstOrNull { it.id == id }?.let(notifier::showCompleted)
-                _messages.tryEmit("Downloaded \"${song.title}\"")
+                _messages.tryEmit(DownloadEvent("Downloaded \"${song.title}\""))
             }
         } catch (e: CancellationException) {
             updateTask(id) { if (it.status.isActive) it.copy(status = DownloadStatus.CANCELED) else it }
@@ -362,7 +365,7 @@ class YtDlpDownloadManager(
     private fun fail(id: String, message: String) {
         updateTask(id) { it.copy(status = DownloadStatus.FAILED, error = message, progress = -1f) }
         _downloads.value.firstOrNull { it.id == id }?.let(notifier::showFailed)
-        _messages.tryEmit("Download failed: $message")
+        _messages.tryEmit(DownloadEvent("Download failed: $message", retryTaskId = id))
     }
 
     private fun updateTask(id: String, transform: (YtDlpDownload) -> YtDlpDownload) {

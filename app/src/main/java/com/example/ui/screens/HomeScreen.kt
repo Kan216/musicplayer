@@ -48,6 +48,7 @@ import com.example.R
 import com.example.data.local.PlaylistSummary
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.a11yHeading
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SourceQualityBadge
@@ -129,6 +130,7 @@ fun HomeScreen(
                             text = greeting,
                             style = MaterialTheme.typography.displaySmall,
                             color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.a11yHeading(),
                         )
                     }
                     IconButton(
@@ -366,6 +368,7 @@ private fun QuickAccessPlaylistTile(
         Row(verticalAlignment = Alignment.CenterVertically) {
             ArtworkImage(
                 artworkKey = playlist.artworkKey,
+                contentDescription = null,
                 modifier = Modifier.size(62.dp),
             )
             Spacer(Modifier.width(10.dp))
@@ -424,6 +427,7 @@ private fun ContinueListeningCard(
             ) {
                 ArtworkImage(
                     artworkKey = song.artworkKey,
+                    contentDescription = null,
                     modifier = Modifier
                         .size(88.dp)
                         .clip(RoundedCornerShape(16.dp)),
@@ -509,6 +513,7 @@ private fun AlbumSquareCard(
         Box(modifier = Modifier.size(148.dp)) {
             ArtworkImage(
                 artworkKey = artworkKey,
+                contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(14.dp)),

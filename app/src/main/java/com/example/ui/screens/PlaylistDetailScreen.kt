@@ -44,6 +44,7 @@ import com.example.R
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.a11yHeading
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.TrackRowItem
 import com.example.ui.components.resolveArtworkAccent
@@ -116,6 +117,7 @@ fun PlaylistDetailScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ArtworkImage(
                         artworkKey = playlist.artworkKey,
+                        contentDescription = null,
                         modifier = Modifier
                             .size(116.dp)
                             .clip(RoundedCornerShape(18.dp)),
@@ -133,6 +135,7 @@ fun PlaylistDetailScreen(
                             style = MaterialTheme.typography.headlineMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.a11yHeading(),
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(

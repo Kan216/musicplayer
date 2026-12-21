@@ -144,6 +144,7 @@ fun TrackOptionsSheet(
             ) {
                 ArtworkImage(
                     artworkKey = song.artworkKey,
+                    contentDescription = null,
                     modifier = Modifier
                         .size(56.dp)
                         .clip(RoundedCornerShape(12.dp)),
@@ -265,6 +266,7 @@ fun TrackOptionsSheet(
                         ) {
                             ArtworkImage(
                                 artworkKey = pl.artworkKey,
+                                contentDescription = null,
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clip(RoundedCornerShape(8.dp)),
@@ -329,7 +331,7 @@ fun SettingsSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(text = "Audio & Playback Settings", style = MaterialTheme.typography.headlineMedium)
+            Text(text = "Audio & Playback Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.a11yHeading())
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

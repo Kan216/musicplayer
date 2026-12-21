@@ -93,6 +93,7 @@ fun MiniPlayer(
                 ) {
                     ArtworkImage(
                         artworkKey = song.artworkKey,
+                        contentDescription = null,
                         modifier = Modifier
                             .size(44.dp)
                             .clip(RoundedCornerShape(10.dp)),

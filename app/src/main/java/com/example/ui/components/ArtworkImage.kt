@@ -40,7 +40,7 @@ fun resolveArtworkAccent(artworkKey: String): Color {
 @Composable
 fun ArtworkImage(
     artworkKey: String,
-    contentDescription: String = stringResource(R.string.cd_album_art),
+    contentDescription: String? = stringResource(R.string.cd_album_art),
     modifier: Modifier = Modifier,
 ) {
     if (artworkKey.startsWith("http://") || artworkKey.startsWith("https://") || artworkKey.startsWith("file:")) {
