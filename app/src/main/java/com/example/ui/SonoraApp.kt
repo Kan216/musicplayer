@@ -1,0 +1,632 @@
+package com.example.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.data.local.AudioSourceType
+import com.example.data.local.SongEntity
+import com.example.ui.components.CreateEditPlaylistDialog
+import com.example.ui.components.MiniPlayer
+import com.example.ui.components.SettingsSheet
+import com.example.ui.components.TrackOptionsSheet
+import com.example.ui.screens.AlbumDetailScreen
+import com.example.ui.screens.ArtistDetailScreen
+import com.example.ui.screens.DownloadsScreen
+import com.example.ui.screens.ExploreScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LibraryScreen
+import com.example.ui.screens.NowPlayingScreen
+import com.example.ui.screens.PlaylistDetailScreen
+import com.example.ui.screens.YouTubeBrowserScreen
+
+enum class SonoraTab(
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val tag: String,
+) {
+    HOME(R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
+    EXPLORE(R.string.nav_explore, Icons.Filled.Explore, Icons.Outlined.Explore, "nav_explore"),
+    LIBRARY(R.string.nav_library, Icons.Filled.LibraryMusic, Icons.Outlined.LibraryMusic, "nav_library"),
+    DOWNLOADS(R.string.nav_downloads, Icons.Filled.Download, Icons.Outlined.Download, "nav_downloads"),
+}
+
+@Composable
+fun SonoraApp(viewModel: SonoraViewModel) {
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val songs by viewModel.songs.collectAsStateWithLifecycle()
+    val recentlyPlayed by viewModel.recentlyPlayed.collectAsStateWithLifecycle()
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val likedSongs by viewModel.likedSongs.collectAsStateWithLifecycle()
+    val likedSongIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
+    val albums by viewModel.albums.collectAsStateWithLifecycle()
+    val artists by viewModel.artists.collectAsStateWithLifecycle()
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+
+    var currentTab by rememberSaveable { mutableStateOf(SonoraTab.HOME) }
+    var openPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openAlbumId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openArtistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showCreatePlaylist by rememberSaveable { mutableStateOf(false) }
+    var pendingSongForNewPlaylist by remember { mutableStateOf<String?>(null) }
+    var optionsSong by remember { mutableStateOf<SongEntity?>(null) }
+    var renamingPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var youtubeBrowserQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    var youtubeBrowserVideoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var isYouTubeBrowserOpen by rememberSaveable { mutableStateOf(false) }
+
+    // Zero-permission Storage Access Framework picker for MP3, FLAC, WAV, M4A, etc.
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.importAudioUris(uris)
+    }
+
+    // Optional notification permission for Android 13+ background media controls
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { _ -> }
+
+    fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    fun openYouTubeVideo(videoId: String) {
+        viewModel.pausePlayback()
+        youtubeBrowserVideoId = videoId
+        youtubeBrowserQuery = ""
+        isYouTubeBrowserOpen = true
+    }
+
+    fun openYouTubeSearch(query: String) {
+        val clean = query.trim()
+        if (clean.isNotEmpty()) viewModel.recordYouTubeSearch(clean)
+        viewModel.pausePlayback()
+        youtubeBrowserVideoId = null
+        youtubeBrowserQuery = clean
+        isYouTubeBrowserOpen = true
+    }
+
+    fun handlePlayOrOpenSong(song: SongEntity, queue: List<SongEntity>, shuffle: Boolean = false) {
+        if (song.sourceType == AudioSourceType.YOUTUBE_DISCOVERY && !song.remoteVideoId.isNullOrBlank()) {
+            openYouTubeVideo(song.remoteVideoId)
+        } else {
+            ensureNotificationPermission()
+            viewModel.playSong(song, queue, shuffle = shuffle)
+        }
+    }
+
+    fun clearDetailScreens() {
+        openPlaylistId = null
+        openAlbumId = null
+        openArtistId = null
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(playbackState.errorMessage) {
+        val err = playbackState.errorMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(err)
+        viewModel.clearPlaybackError()
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        val useRail = maxWidth >= 840.dp
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (useRail) {
+                NavigationRail(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                ) {
+                    SonoraTab.entries.forEach { tab ->
+                        val selected = currentTab == tab && openPlaylistId == null && openAlbumId == null && openArtistId == null
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = {
+                                clearDetailScreens()
+                                currentTab = tab
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                    contentDescription = stringResource(tab.labelRes),
+                                )
+                            },
+                            label = { Text(stringResource(tab.labelRes)) },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                            modifier = Modifier.testTag(tab.tag),
+                        )
+                    }
+                }
+            }
+
+            Scaffold(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                bottomBar = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.Transparent),
+                    ) {
+                        if (playbackState.currentSong != null) {
+                            MiniPlayer(
+                                playbackState = playbackState,
+                                isLiked = playbackState.currentSong?.id in likedSongIds,
+                                onExpand = { isNowPlayingOpen = true },
+                                onPlayPause = {
+                                    ensureNotificationPermission()
+                                    viewModel.togglePlayPause()
+                                },
+                                onNext = viewModel::skipNext,
+                                onLikeToggle = {
+                                    playbackState.currentSong?.id?.let(viewModel::toggleLike)
+                                },
+                                modifier = Modifier
+                                    .widthIn(max = 720.dp)
+                                    .align(Alignment.CenterHorizontally)
+                                    .then(
+                                        if (useRail) Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                                        else Modifier
+                                    ),
+                            )
+                        }
+                        if (!useRail) {
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.96f),
+                                tonalElevation = 0.dp,
+                            ) {
+                                SonoraTab.entries.forEach { tab ->
+                                    val selected = currentTab == tab && openPlaylistId == null && openAlbumId == null && openArtistId == null
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = {
+                                            clearDetailScreens()
+                                            currentTab = tab
+                                        },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = stringResource(tab.labelRes),
+                                            )
+                                        },
+                                        label = { Text(stringResource(tab.labelRes)) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        ),
+                                        modifier = Modifier.testTag(tab.tag),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                val contentModifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 880.dp)
+                val safePadding = PaddingValues(
+                    top = innerPadding.calculateTopPadding(),
+                    bottom = innerPadding.calculateBottomPadding(),
+                )
+
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    val activePlaylistId = openPlaylistId
+                    val activeAlbumId = openAlbumId
+                    val activeArtistId = openArtistId
+                    when {
+                        activeAlbumId != null -> {
+                            val album = albums.firstOrNull { it.id == activeAlbumId }
+                            if (album != null) {
+                                val albumSongs = songs.filter { it.albumId == album.id }
+                                AlbumDetailScreen(
+                                    album = album,
+                                    songs = albumSongs,
+                                    likedSongIds = likedSongIds,
+                                    playbackState = playbackState,
+                                    onBack = { openAlbumId = null },
+                                    onArtistClick = { artistId ->
+                                        openAlbumId = null
+                                        openArtistId = artistId
+                                    },
+                                    onPlayAll = { shuffle ->
+                                        albumSongs.firstOrNull()?.let { first ->
+                                            handlePlayOrOpenSong(first, albumSongs, shuffle = shuffle)
+                                        }
+                                    },
+                                    onPlaySong = { song -> handlePlayOrOpenSong(song, albumSongs) },
+                                    onLikeToggle = viewModel::toggleLike,
+                                    onTrackMoreClick = { optionsSong = it },
+                                    contentPadding = safePadding,
+                                )
+                            } else {
+                                openAlbumId = null
+                            }
+                        }
+
+                        activeArtistId != null -> {
+                            val artist = artists.firstOrNull { it.id == activeArtistId }
+                            if (artist != null) {
+                                val artistSongs = songs.filter { it.artistId == artist.id }
+                                val artistAlbums = albums.filter { it.artistId == artist.id }
+                                ArtistDetailScreen(
+                                    artist = artist,
+                                    albums = artistAlbums,
+                                    songs = artistSongs,
+                                    likedSongIds = likedSongIds,
+                                    playbackState = playbackState,
+                                    onBack = { openArtistId = null },
+                                    onAlbumClick = { albumId -> openAlbumId = albumId },
+                                    onPlayAll = { shuffle ->
+                                        artistSongs.firstOrNull()?.let { first ->
+                                            handlePlayOrOpenSong(first, artistSongs, shuffle = shuffle)
+                                        }
+                                    },
+                                    onPlaySong = { song -> handlePlayOrOpenSong(song, artistSongs) },
+                                    onLikeToggle = viewModel::toggleLike,
+                                    onTrackMoreClick = { optionsSong = it },
+                                    contentPadding = safePadding,
+                                )
+                            } else {
+                                openArtistId = null
+                            }
+                        }
+
+                        activePlaylistId != null -> {
+                            val playlist by viewModel.observePlaylist(activePlaylistId).collectAsStateWithLifecycle()
+                            val playlistSongs by viewModel.observePlaylistSongs(activePlaylistId).collectAsStateWithLifecycle()
+                            val loadedPlaylist = playlist
+                            if (loadedPlaylist != null) {
+                                PlaylistDetailScreen(
+                                    playlist = loadedPlaylist,
+                                    songs = playlistSongs,
+                                    likedSongIds = likedSongIds,
+                                    playbackState = playbackState,
+                                    onBack = { openPlaylistId = null },
+                                    onPlayAll = { shuffle ->
+                                        playlistSongs.firstOrNull()?.let { first ->
+                                            handlePlayOrOpenSong(first, playlistSongs, shuffle = shuffle)
+                                        }
+                                    },
+                                    onPlaySong = { song -> handlePlayOrOpenSong(song, playlistSongs) },
+                                    onRenameClick = { renamingPlaylistId = loadedPlaylist.id },
+                                    onDeletePlaylist = {
+                                        viewModel.deletePlaylist(loadedPlaylist.id)
+                                        openPlaylistId = null
+                                    },
+                                    onMoveSong = { songId, delta ->
+                                        viewModel.moveSongInPlaylist(loadedPlaylist.id, songId, delta)
+                                    },
+                                    onRemoveSong = { songId ->
+                                        viewModel.removeSongFromPlaylist(loadedPlaylist.id, songId)
+                                    },
+                                    onLikeToggle = viewModel::toggleLike,
+                                    onTrackMoreClick = { optionsSong = it },
+                                    contentPadding = safePadding,
+                                )
+                            }
+                        }
+
+                        else -> {
+                            when (currentTab) {
+                                SonoraTab.HOME -> HomeScreen(
+                                    songs = songs,
+                                    recentlyPlayed = recentlyPlayed,
+                                    playlists = playlists,
+                                    likedSongIds = likedSongIds,
+                                    playbackState = playbackState,
+                                    onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
+                                    onTogglePlayPause = {
+                                        ensureNotificationPermission()
+                                        viewModel.togglePlayPause()
+                                    },
+                                    onOpenPlaylist = { openPlaylistId = it },
+                                    onOpenLikedSongs = { currentTab = SonoraTab.LIBRARY },
+                                    onOpenExplore = { currentTab = SonoraTab.EXPLORE },
+                                    onLikeToggle = viewModel::toggleLike,
+                                    onTrackMoreClick = { optionsSong = it },
+                                    onOpenSettings = { showSettings = true },
+                                    contentPadding = safePadding,
+                                    modifier = contentModifier,
+                                )
+
+                                SonoraTab.EXPLORE -> ExploreScreen(
+                                    query = searchQuery,
+                                    recentYouTubeSearches = preferences.recentYouTubeSearches,
+                                    onQueryChange = viewModel::updateSearchQuery,
+                                    onSearchOnYouTube = ::openYouTubeSearch,
+                                    onRemoveRecentSearch = viewModel::removeYouTubeSearch,
+                                    onClearRecentSearches = viewModel::clearYouTubeSearches,
+                                    songs = songs,
+                                    artists = artists,
+                                    likedSongIds = likedSongIds,
+                                    playbackState = playbackState,
+                                    onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
+                                    onArtistClick = { openArtistId = it },
+                                    onLikeToggle = viewModel::toggleLike,
+                                    onTrackMoreClick = { optionsSong = it },
+                                    contentPadding = safePadding,
+                                    modifier = contentModifier,
+                                )
+
+                                SonoraTab.LIBRARY -> LibraryScreen(
+                                    songs = songs,
+                                    likedSongs = likedSongs,
+                                    likedSongIds = likedSongIds,
+                                    playlists = playlists,
+                                    albums = albums,
+                                    artists = artists,
+                                    playbackState = playbackState,
+                                    onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
+                                    onOpenPlaylist = { openPlaylistId = it },
+                                    onOpenAlbum = { openAlbumId = it },
+                                    onOpenArtist = { openArtistId = it },
+                                    onCreatePlaylistClick = {
+                                        pendingSongForNewPlaylist = null
+                                        showCreatePlaylist = true
+                                    },
+                                    onImportAudioClick = {
+                                        audioPickerLauncher.launch(arrayOf("audio/*"))
+                                    },
+                                    onLikeToggle = viewModel::toggleLike,
+                                    onTrackMoreClick = { optionsSong = it },
+                                    contentPadding = safePadding,
+                                    modifier = contentModifier,
+                                )
+
+                                SonoraTab.DOWNLOADS -> DownloadsScreen(
+                                    songs = songs,
+                                    likedSongIds = likedSongIds,
+                                    playbackState = playbackState,
+                                    onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
+                                    onImportAudioClick = {
+                                        audioPickerLauncher.launch(arrayOf("audio/*"))
+                                    },
+                                    onPrepareAllOfflineClick = viewModel::prepareAllOffline,
+                                    onRemoveOfflineTrack = viewModel::removeOfflineTrack,
+                                    onLikeToggle = viewModel::toggleLike,
+                                    onTrackMoreClick = { optionsSong = it },
+                                    contentPadding = safePadding,
+                                    modifier = contentModifier,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Full-Screen Now Playing Overlay
+        AnimatedVisibility(
+            visible = isNowPlayingOpen && playbackState.currentSong != null,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        ) {
+            NowPlayingScreen(
+                playbackState = playbackState,
+                isLiked = playbackState.currentSong?.id in likedSongIds,
+                onDismiss = { isNowPlayingOpen = false },
+                onPlayPause = {
+                    ensureNotificationPermission()
+                    viewModel.togglePlayPause()
+                },
+                onNext = viewModel::skipNext,
+                onPrevious = viewModel::skipPrevious,
+                onSeek = viewModel::seekTo,
+                onToggleShuffle = viewModel::toggleShuffle,
+                onCycleRepeat = viewModel::cycleRepeatMode,
+                onLikeToggle = { playbackState.currentSong?.id?.let(viewModel::toggleLike) },
+                onAddToPlaylistClick = { optionsSong = it },
+                onJumpToQueueSong = { song ->
+                    ensureNotificationPermission()
+                    viewModel.playSong(song, playbackState.queue)
+                },
+                onRemoveFromQueue = viewModel::removeFromQueue,
+                onOpenAlbum = { albumId ->
+                    clearDetailScreens()
+                    openAlbumId = albumId
+                },
+                onOpenArtist = { artistId ->
+                    clearDetailScreens()
+                    openArtistId = artistId
+                },
+            )
+        }
+
+        // In-App Chromium YouTube Browser Overlay
+        AnimatedVisibility(
+            visible = isYouTubeBrowserOpen,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+            ) {
+                YouTubeBrowserScreen(
+                    initialQuery = youtubeBrowserQuery.orEmpty(),
+                    initialVideoId = youtubeBrowserVideoId,
+                    preferMusicMode = preferences.preferYouTubeMusic,
+                    playlists = playlists,
+                    contentPadding = PaddingValues(0.dp),
+                    onToggleMusicMode = viewModel::setPreferYouTubeMusic,
+                    onRecordSearch = viewModel::recordYouTubeSearch,
+                    onSaveTrack = { videoId, title, artist, playlistId, saveToLiked ->
+                        viewModel.saveYouTubeLink(videoId, title, artist, playlistId, saveToLiked)
+                    },
+                    onClose = { isYouTubeBrowserOpen = false },
+                )
+            }
+        }
+    }
+
+    // Track 3-dot Options Sheet
+    optionsSong?.let { song ->
+        TrackOptionsSheet(
+            song = song,
+            isLiked = likedSongIds.contains(song.id),
+            playlists = playlists,
+            onDismiss = { optionsSong = null },
+            onToggleLike = { viewModel.toggleLike(song.id) },
+            onAddToQueue = { viewModel.addToQueue(song) },
+            onAddToPlaylist = { playlistId -> viewModel.addSongToPlaylist(playlistId, song.id) },
+            onCreatePlaylistAndAdd = {
+                pendingSongForNewPlaylist = song.id
+                showCreatePlaylist = true
+            },
+            onOpenYouTube = ::openYouTubeVideo,
+            onRemoveOffline = { viewModel.removeOfflineTrack(song) },
+        )
+    }
+
+    // Create Playlist Dialog
+    if (showCreatePlaylist) {
+        CreateEditPlaylistDialog(
+            title = "Create Playlist",
+            confirmLabel = "Create",
+            onDismiss = {
+                showCreatePlaylist = false
+                pendingSongForNewPlaylist = null
+            },
+            onConfirm = { name, desc ->
+                viewModel.createPlaylist(name, desc, pendingSongForNewPlaylist)
+                showCreatePlaylist = false
+                pendingSongForNewPlaylist = null
+            },
+        )
+    }
+
+    // Rename Playlist Dialog
+    renamingPlaylistId?.let { plId ->
+        val existing = playlists.firstOrNull { it.id == plId }
+        CreateEditPlaylistDialog(
+            title = "Edit Playlist",
+            initialName = existing?.name.orEmpty(),
+            initialDescription = existing?.description.orEmpty(),
+            confirmLabel = "Save",
+            onDismiss = { renamingPlaylistId = null },
+            onConfirm = { name, desc ->
+                viewModel.renamePlaylist(plId, name, desc)
+                renamingPlaylistId = null
+            },
+        )
+    }
+
+    // Audio Settings Sheet (DataStore)
+    if (showSettings) {
+        SettingsSheet(
+            preferences = preferences,
+            onDismiss = { showSettings = false },
+            onToggleGapless = viewModel::setGaplessPlayback,
+            onToggleAutoResume = viewModel::setAutoResume,
+            onSelectQuality = viewModel::setAudioQuality,
+        )
+    }
+}

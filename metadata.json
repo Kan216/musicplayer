@@ -1,0 +1,6 @@
+{
+  "name": "Sonora",
+  "description": "A luxury dark-themed Android music player with Media3 background playback, offline audio import, Room playlists, and login-free YouTube search.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

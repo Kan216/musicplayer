@@ -1,0 +1,371 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+
+@Database(
+    entities = [
+        ArtistEntity::class,
+        AlbumEntity::class,
+        SongEntity::class,
+        PlaylistEntity::class,
+        PlaylistSongCrossRef::class,
+        LikedSongEntity::class,
+        DownloadedTrackEntity::class,
+        RecentlyPlayedEntity::class,
+        PlaybackQueueEntity::class,
+    ],
+    version = 1,
+    exportSchema = false,
+)
+abstract class SonoraDatabase : RoomDatabase() {
+    abstract fun sonoraDao(): SonoraDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: SonoraDatabase? = null
+
+        fun getInstance(context: Context): SonoraDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    SonoraDatabase::class.java,
+                    "sonora_music.db",
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
+            }
+        }
+    }
+}
+
+object SeedCatalog {
+    fun artists(): List<ArtistEntity> = listOf(
+        ArtistEntity(
+            id = "artist_kael",
+            name = "Kael Voss",
+            bio = "Nocturnal ambient composer crafting rain-soaked synth textures and analog tape loops.",
+            artworkKey = "img_album_midnight",
+            monthlyListeners = "1.4M monthly listeners",
+        ),
+        ArtistEntity(
+            id = "artist_mira",
+            name = "Mira Solis",
+            bio = "Warm vinyl-inspired downtempo and modern soul producer based in Lisbon.",
+            artworkKey = "img_album_velvet",
+            monthlyListeners = "980K monthly listeners",
+        ),
+        ArtistEntity(
+            id = "artist_nord",
+            name = "Nordic Echo",
+            bio = "Alpine electronic duo blending glacial field recordings with euphoric arpeggios.",
+            artworkKey = "img_album_horizon",
+            monthlyListeners = "2.1M monthly listeners",
+        ),
+        ArtistEntity(
+            id = "artist_soren",
+            name = "Soren Hale",
+            bio = "Sculptural bass and minimalist acoustic percussion engineered for late-night listening.",
+            artworkKey = "img_album_pulse",
+            monthlyListeners = "760K monthly listeners",
+        ),
+    )
+
+    fun albums(): List<AlbumEntity> = listOf(
+        AlbumEntity(
+            id = "album_midnight",
+            title = "Glass Rain Sessions",
+            artistId = "artist_kael",
+            artistName = "Kael Voss",
+            artworkKey = "img_album_midnight",
+            releaseYear = 2026,
+            genre = "Synthwave",
+        ),
+        AlbumEntity(
+            id = "album_velvet",
+            title = "Warm Needle",
+            artistId = "artist_mira",
+            artistName = "Mira Solis",
+            artworkKey = "img_album_velvet",
+            releaseYear = 2025,
+            genre = "Lo-Fi Soul",
+        ),
+        AlbumEntity(
+            id = "album_horizon",
+            title = "Emerald Latitude",
+            artistId = "artist_nord",
+            artistName = "Nordic Echo",
+            artworkKey = "img_album_horizon",
+            releaseYear = 2026,
+            genre = "Ambient",
+        ),
+        AlbumEntity(
+            id = "album_pulse",
+            title = "Subtle Resonance",
+            artistId = "artist_soren",
+            artistName = "Soren Hale",
+            artworkKey = "img_album_pulse",
+            releaseYear = 2026,
+            genre = "Electronic",
+        ),
+    )
+
+    fun songs(now: Long): List<SongEntity> = listOf(
+        SongEntity(
+            id = "song_01",
+            title = "Emerald Static",
+            artistId = "artist_kael",
+            artistName = "Kael Voss",
+            albumId = "album_midnight",
+            albumTitle = "Glass Rain Sessions",
+            durationMs = 24_000L,
+            artworkKey = "img_album_midnight",
+            sourceType = AudioSourceType.SAMPLE,
+            genre = "Synthwave",
+            releaseYear = 2026,
+            audioQualityLabel = "WAV · 44.1 kHz",
+            isOfflineAvailable = true,
+            synthSeed = 0,
+            playCount = 148,
+            lyrics = "Rain on the balcony glass tonight\nCity reflections in emerald light\nHold the frequency, let it breathe\nBetween the echoes, we find our peace",
+            addedAt = now - 10_000L,
+        ),
+        SongEntity(
+            id = "song_02",
+            title = "Amber Groove",
+            artistId = "artist_mira",
+            artistName = "Mira Solis",
+            albumId = "album_velvet",
+            albumTitle = "Warm Needle",
+            durationMs = 24_000L,
+            artworkKey = "img_album_velvet",
+            sourceType = AudioSourceType.SAMPLE,
+            genre = "Lo-Fi Soul",
+            releaseYear = 2025,
+            audioQualityLabel = "WAV · 44.1 kHz",
+            isOfflineAvailable = true,
+            synthSeed = 1,
+            playCount = 132,
+            lyrics = "Drop the needle slowly on the spin\nGolden tape warmth pulling us in\nSoft Rhodes chords across the floor\nTurning the quiet into something more",
+            addedAt = now - 20_000L,
+        ),
+        SongEntity(
+            id = "song_03",
+            title = "Northern Drift",
+            artistId = "artist_nord",
+            artistName = "Nordic Echo",
+            albumId = "album_horizon",
+            albumTitle = "Emerald Latitude",
+            durationMs = 24_000L,
+            artworkKey = "img_album_horizon",
+            sourceType = AudioSourceType.SAMPLE,
+            genre = "Ambient",
+            releaseYear = 2026,
+            audioQualityLabel = "WAV · 44.1 kHz",
+            isOfflineAvailable = true,
+            synthSeed = 2,
+            playCount = 185,
+            lyrics = "Starlight across the silent ridge\nAurora painting the water bridge\nWide open air, no need to run\nDrifting until the dawn has come",
+            addedAt = now - 30_000L,
+        ),
+        SongEntity(
+            id = "song_04",
+            title = "Obsidian Pulse",
+            artistId = "artist_soren",
+            artistName = "Soren Hale",
+            albumId = "album_pulse",
+            albumTitle = "Subtle Resonance",
+            durationMs = 24_000L,
+            artworkKey = "img_album_pulse",
+            sourceType = AudioSourceType.SAMPLE,
+            genre = "Electronic",
+            releaseYear = 2026,
+            audioQualityLabel = "WAV · 44.1 kHz",
+            isOfflineAvailable = true,
+            synthSeed = 3,
+            playCount = 121,
+            lyrics = "Low tide humming beneath the skin\nCoral shadows shifting in\nEvery ripple finds its ring\nIn the stillness that the rhythms bring",
+            addedAt = now - 40_000L,
+        ),
+        SongEntity(
+            id = "song_05",
+            title = "Afterhours Glass",
+            artistId = "artist_kael",
+            artistName = "Kael Voss",
+            albumId = "album_midnight",
+            albumTitle = "Glass Rain Sessions",
+            durationMs = 24_000L,
+            artworkKey = "img_album_midnight",
+            sourceType = AudioSourceType.SAMPLE,
+            genre = "Synthwave",
+            releaseYear = 2026,
+            audioQualityLabel = "WAV · 44.1 kHz",
+            isOfflineAvailable = true,
+            synthSeed = 4,
+            playCount = 96,
+            lyrics = "Late train humming through neon mist\nQuiet streets where the rain persists\nKeep the stereo low and warm\nShelter inside a gentle storm",
+            addedAt = now - 50_000L,
+        ),
+        SongEntity(
+            id = "song_06",
+            title = "Dust & Vinyl",
+            artistId = "artist_mira",
+            artistName = "Mira Solis",
+            albumId = "album_velvet",
+            albumTitle = "Warm Needle",
+            durationMs = 24_000L,
+            artworkKey = "img_album_velvet",
+            sourceType = AudioSourceType.SAMPLE,
+            genre = "Jazz Chill",
+            releaseYear = 2025,
+            audioQualityLabel = "WAV · 44.1 kHz",
+            isOfflineAvailable = true,
+            synthSeed = 5,
+            playCount = 88,
+            lyrics = "Crackling warmth in an empty room\nSunlight tracing the afternoon\nEvery scratch tells where we've been\nSpinning the melody back again",
+            addedAt = now - 60_000L,
+        ),
+        SongEntity(
+            id = "song_07",
+            title = "Glacier Bloom",
+            artistId = "artist_nord",
+            artistName = "Nordic Echo",
+            albumId = "album_horizon",
+            albumTitle = "Emerald Latitude",
+            durationMs = 24_000L,
+            artworkKey = "img_album_horizon",
+            sourceType = AudioSourceType.SAMPLE,
+            genre = "Ambient",
+            releaseYear = 2026,
+            audioQualityLabel = "WAV · 44.1 kHz",
+            isOfflineAvailable = true,
+            synthSeed = 6,
+            playCount = 112,
+            lyrics = "Cold clear lake mirrors the sky\nSilent constellations drifting by\nEchoes carry far and wide\nCalm as a midnight winter tide",
+            addedAt = now - 70_000L,
+        ),
+        SongEntity(
+            id = "song_08",
+            title = "Rose Frequency",
+            artistId = "artist_soren",
+            artistName = "Soren Hale",
+            albumId = "album_pulse",
+            albumTitle = "Subtle Resonance",
+            durationMs = 24_000L,
+            artworkKey = "img_album_pulse",
+            sourceType = AudioSourceType.SAMPLE,
+            genre = "Deep House",
+            releaseYear = 2026,
+            audioQualityLabel = "WAV · 44.1 kHz",
+            isOfflineAvailable = true,
+            synthSeed = 7,
+            playCount = 104,
+            lyrics = "Velvet bassline curving slow\nAmber and rose in the studio glow\nMove like water through the sound\nWeightless feet above the ground",
+            addedAt = now - 80_000L,
+        ),
+        SongEntity(
+            id = "song_09",
+            title = "Solstice Horizon",
+            artistId = "artist_nord",
+            artistName = "Nordic Echo",
+            albumId = "album_horizon",
+            albumTitle = "Emerald Latitude",
+            durationMs = 24_000L,
+            artworkKey = "img_album_horizon",
+            sourceType = AudioSourceType.SAMPLE,
+            genre = "Focus",
+            releaseYear = 2026,
+            audioQualityLabel = "WAV · 44.1 kHz",
+            isOfflineAvailable = true,
+            synthSeed = 8,
+            playCount = 74,
+            lyrics = "Deep focus under twilight skies\nHarmonics climbing layer by layer\nSteady rhythm clears the mind\nLeaving all the noise behind",
+            addedAt = now - 90_000L,
+        ),
+        SongEntity(
+            id = "song_10",
+            title = "Copper Tape",
+            artistId = "artist_mira",
+            artistName = "Mira Solis",
+            albumId = "album_velvet",
+            albumTitle = "Warm Needle",
+            durationMs = 24_000L,
+            artworkKey = "img_album_velvet",
+            sourceType = AudioSourceType.SAMPLE,
+            genre = "Lo-Fi Soul",
+            releaseYear = 2025,
+            audioQualityLabel = "WAV · 44.1 kHz",
+            isOfflineAvailable = true,
+            synthSeed = 9,
+            playCount = 67,
+            lyrics = "Reels turning slow on a Sunday night\nAnalog warmth in the amber light\nHold the chorus, let it stay\nTill morning washes the dark away",
+            addedAt = now - 100_000L,
+        ),
+    )
+
+    fun playlists(now: Long): List<PlaylistEntity> = listOf(
+        PlaylistEntity(
+            id = "pl_late_night",
+            name = "Late Night Flow",
+            description = "Nocturnal synths and deep rain-soaked grooves for after midnight.",
+            artworkKey = "img_album_midnight",
+            createdAt = now - 500_000L,
+            updatedAt = now - 10_000L,
+        ),
+        PlaylistEntity(
+            id = "pl_vinyl",
+            name = "Analog Warmth",
+            description = "Dusty lo-fi soul, Rhodes chords, and intimate studio takes.",
+            artworkKey = "img_album_velvet",
+            createdAt = now - 400_000L,
+            updatedAt = now - 20_000L,
+        ),
+        PlaylistEntity(
+            id = "pl_focus",
+            name = "Deep Focus",
+            description = "Expansive ambient soundscapes designed for calm concentration.",
+            artworkKey = "img_album_horizon",
+            createdAt = now - 300_000L,
+            updatedAt = now - 30_000L,
+        ),
+        PlaylistEntity(
+            id = "pl_pulse",
+            name = "Subtle Motion",
+            description = "Sculptural deep house and warm minimalist rhythms.",
+            artworkKey = "img_album_pulse",
+            createdAt = now - 200_000L,
+            updatedAt = now - 40_000L,
+        ),
+    )
+
+    fun playlistCrossRefs(now: Long): List<PlaylistSongCrossRef> = listOf(
+        PlaylistSongCrossRef("pl_late_night", "song_01", 0, now),
+        PlaylistSongCrossRef("pl_late_night", "song_05", 1, now),
+        PlaylistSongCrossRef("pl_late_night", "song_04", 2, now),
+        PlaylistSongCrossRef("pl_vinyl", "song_02", 0, now),
+        PlaylistSongCrossRef("pl_vinyl", "song_06", 1, now),
+        PlaylistSongCrossRef("pl_vinyl", "song_10", 2, now),
+        PlaylistSongCrossRef("pl_focus", "song_03", 0, now),
+        PlaylistSongCrossRef("pl_focus", "song_07", 1, now),
+        PlaylistSongCrossRef("pl_focus", "song_09", 2, now),
+        PlaylistSongCrossRef("pl_pulse", "song_04", 0, now),
+        PlaylistSongCrossRef("pl_pulse", "song_08", 1, now),
+        PlaylistSongCrossRef("pl_pulse", "song_01", 2, now),
+    )
+
+    fun likes(now: Long): List<LikedSongEntity> = listOf(
+        LikedSongEntity("song_01", now - 1000L),
+        LikedSongEntity("song_03", now - 2000L),
+        LikedSongEntity("song_04", now - 3000L),
+    )
+
+    fun recentlyPlayed(now: Long): List<RecentlyPlayedEntity> = listOf(
+        RecentlyPlayedEntity("song_01", now - 5_000L, 6_400L),
+        RecentlyPlayedEntity("song_03", now - 15_000L, 0L),
+        RecentlyPlayedEntity("song_02", now - 25_000L, 0L),
+        RecentlyPlayedEntity("song_04", now - 35_000L, 0L),
+    )
+}

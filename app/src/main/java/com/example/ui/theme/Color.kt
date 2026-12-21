@@ -1,0 +1,29 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Sonora Luxury Dark Audio Palette
+val SonoraBackground = Color(0xFF0A0B0E)
+val SonoraSurfaceLowest = Color(0xFF0E1015)
+val SonoraSurfaceLow = Color(0xFF12141A)
+val SonoraSurface = Color(0xFF181B23)
+val SonoraSurfaceHigh = Color(0xFF212530)
+val SonoraSurfaceHighest = Color(0xFF2A2F3D)
+
+val SonoraEmerald = Color(0xFF2CE5A7)
+val SonoraEmeraldDim = Color(0xFF1B8F6A)
+val SonoraEmeraldContainer = Color(0xFF103026)
+
+val SonoraAmber = Color(0xFFF6B756)
+val SonoraAmberContainer = Color(0xFF332713)
+
+val SonoraCoral = Color(0xFFF26B8A)
+val SonoraCoralContainer = Color(0xFF351720)
+
+val SonoraIndigoGlow = Color(0xFF4F6BFF)
+
+val SonoraTextPrimary = Color(0xFFF5F7FA)
+val SonoraTextSecondary = Color(0xFF9AA3B5)
+val SonoraTextMuted = Color(0xFF687082)
+val SonoraOutline = Color(0xFF2A2F3B)
+val SonoraOutlineSubtle = Color(0x1AFFFFFF)
