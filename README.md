@@ -10,6 +10,7 @@ A modern dark-themed Android music player built with **Kotlin**, **Jetpack Compo
 - **Offline Music Library** — Import local `MP3`, `FLAC`, `WAV`, or `M4A` files using the zero-permission Android Storage Access Framework (`OpenMultipleDocuments`), manage offline storage usage, and play bundled licensed ambient sample WAV tracks completely offline.
 - **Spotify-Style Library & Playlists** — Create, rename, delete, reorder, shuffle, sort, and filter playlists, liked songs, albums, artists, and local music persisted with Room.
 - **Login-Free YouTube Search** — Search your local/offline library instantly and tap **Search on YouTube** to open official YouTube results directly with zero sign-in, zero API keys, and zero quota limits.
+- **YouTube Audio Downloads (yt-dlp)** — Paste a YouTube / YouTube Music link on the **Downloads** tab, tap the download icon in the in-app YouTube browser, or **Share → Sonora** from the YouTube app. Audio is fetched with [yt-dlp](https://github.com/yt-dlp/yt-dlp) (bundled via [youtubedl-android](https://github.com/JunkFood02/youtubedl-android)), saved as M4A/Opus with cover art, and added to your library for offline playback. Live progress, cancel/retry, download notifications, and a one-tap **Update yt-dlp** (it also auto-updates every few days, since YouTube changes often). Only download content you have the rights to.
 
 ## Project Structure
 

@@ -109,7 +109,7 @@ fun LibraryScreen(
     }
 
     val savedYouTubeSongs = remember(songs, sortMode) {
-        val list = songs.filter { it.sourceType == AudioSourceType.YOUTUBE_DISCOVERY }
+        val list = songs.filter { AudioSourceType.isYouTube(it.sourceType) }
         if (sortMode == LibrarySort.ALPHA) list.sortedBy { it.title.lowercase() }
         else list.sortedByDescending { it.addedAt }
     }

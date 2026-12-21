@@ -1,0 +1,415 @@
+package com.example.data.download
+
+import android.content.Context
+import android.os.Environment
+import android.util.Log
+import com.example.data.local.AudioSourceType
+import com.example.data.repository.MusicRepository
+import com.example.data.repository.youTubeSongId
+import com.example.data.repository.youTubeThumbnailUrl
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+enum class EngineState { IDLE, INITIALIZING, UPDATING, READY, ERROR }
+
+data class YtDlpEngineStatus(
+    val state: EngineState = EngineState.IDLE,
+    val version: String? = null,
+    val message: String? = null,
+)
+
+enum class DownloadStatus { QUEUED, FETCHING_INFO, DOWNLOADING, SAVING, COMPLETED, FAILED, CANCELED;
+
+    val isActive: Boolean get() = this == QUEUED || this == FETCHING_INFO || this == DOWNLOADING || this == SAVING
+}
+
+data class YtDlpDownload(
+    val id: String,
+    val url: String,
+    val isYouTube: Boolean,
+    val title: String,
+    val artist: String? = null,
+    val thumbnailUrl: String? = null,
+    val playlistId: String? = null,
+    /** True when title/artist were entered by the user and must not be replaced by yt-dlp metadata. */
+    val hasUserMetadata: Boolean = false,
+    val status: DownloadStatus = DownloadStatus.QUEUED,
+    /** 0f..1f, or -1f when unknown. */
+    val progress: Float = -1f,
+    val etaSeconds: Long = -1L,
+    val error: String? = null,
+    val songId: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+enum class EnqueueResult { STARTED, ALREADY_ACTIVE, INVALID_LINK }
+
+/**
+ * Downloads audio with yt-dlp (via youtubedl-android's embedded Python runtime) and registers the
+ * result in the music library. Lives in the application scope so downloads continue while the user
+ * navigates around the app.
+ */
+class YtDlpDownloadManager(
+    context: Context,
+    private val repository: MusicRepository,
+    private val scope: CoroutineScope,
+) {
+    private val appContext = context.applicationContext
+    private val notifier = DownloadNotifier(appContext)
+    private val prefs = appContext.getSharedPreferences("ytdlp_engine", Context.MODE_PRIVATE)
+
+    private val _engine = MutableStateFlow(YtDlpEngineStatus())
+    val engine: StateFlow<YtDlpEngineStatus> = _engine.asStateFlow()
+
+    private val _downloads = MutableStateFlow<List<YtDlpDownload>>(emptyList())
+    val downloads: StateFlow<List<YtDlpDownload>> = _downloads.asStateFlow()
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    private val engineReady = CompletableDeferred<Boolean>()
+    private val warmUpStarted = AtomicBoolean(false)
+    private val engineMutex = Mutex()
+    private val parallelDownloads = Semaphore(MAX_PARALLEL_DOWNLOADS)
+    private val jobs = ConcurrentHashMap<String, Job>()
+
+    private val outputDir: File by lazy {
+        val base = appContext.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(appContext.filesDir, "music")
+        File(base, "youtube").apply { mkdirs() }
+    }
+
+    /** Unpacks the Python runtime (first launch only) and refreshes yt-dlp if it is stale. */
+    fun warmUp() {
+        if (!warmUpStarted.compareAndSet(false, true)) return
+        _engine.value = YtDlpEngineStatus(EngineState.INITIALIZING, message = "Preparing yt-dlp…")
+        scope.launch(Dispatchers.IO) {
+            val ok = try {
+                YoutubeDL.getInstance().init(appContext)
+                true
+            } catch (t: Throwable) {
+                Log.e(TAG, "yt-dlp init failed", t)
+                _engine.value = YtDlpEngineStatus(EngineState.ERROR, message = "yt-dlp could not start: ${t.shortMessage()}")
+                false
+            }
+            if (ok) {
+                _engine.value = YtDlpEngineStatus(EngineState.READY, version = currentVersion())
+                val lastUpdate = prefs.getLong(KEY_LAST_UPDATE, 0L)
+                if (System.currentTimeMillis() - lastUpdate > AUTO_UPDATE_INTERVAL_MS) {
+                    // YouTube changes often; an old yt-dlp is the #1 cause of failed downloads.
+                    runUpdate(userInitiated = false)
+                }
+            }
+            engineReady.complete(ok)
+        }
+    }
+
+    /** Updates yt-dlp to the latest stable release. */
+    fun updateEngine() {
+        warmUp()
+        scope.launch(Dispatchers.IO) {
+            if (!engineReady.await()) {
+                _messages.tryEmit("yt-dlp is not available on this device")
+                return@launch
+            }
+            runUpdate(userInitiated = true)
+        }
+    }
+
+    private suspend fun runUpdate(userInitiated: Boolean) = engineMutex.withLock {
+        if (_downloads.value.any { it.status.isActive && it.status != DownloadStatus.QUEUED }) {
+            if (userInitiated) _messages.tryEmit("Finish or cancel active downloads before updating")
+            return@withLock
+        }
+        val before = _engine.value
+        _engine.value = before.copy(state = EngineState.UPDATING, message = "Updating yt-dlp…")
+        try {
+            val status = YoutubeDL.getInstance().updateYoutubeDL(appContext, YoutubeDL.UpdateChannel.STABLE)
+            prefs.edit().putLong(KEY_LAST_UPDATE, System.currentTimeMillis()).apply()
+            val version = currentVersion()
+            _engine.value = YtDlpEngineStatus(EngineState.READY, version = version)
+            if (userInitiated) {
+                _messages.tryEmit(
+                    if (status == YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE) "yt-dlp is up to date ($version)"
+                    else "yt-dlp updated to $version"
+                )
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "yt-dlp update failed", t)
+            _engine.value = before.copy(state = EngineState.READY, message = null)
+            if (userInitiated) _messages.tryEmit("Couldn't update yt-dlp: ${t.shortMessage()}")
+        }
+    }
+
+    private fun currentVersion(): String? =
+        runCatching { YoutubeDL.getInstance().versionName(appContext) ?: YoutubeDL.getInstance().version(appContext) }
+            .getOrNull()
+
+    /**
+     * Queues a download. [titleHint]/[artistHint] are used until yt-dlp has fetched real metadata
+     * (and as the final values when supplied by the user).
+     */
+    fun enqueue(
+        input: String,
+        titleHint: String? = null,
+        artistHint: String? = null,
+        playlistId: String? = null,
+    ): EnqueueResult {
+        val link = MediaLinks.normalize(input) ?: return EnqueueResult.INVALID_LINK
+        val existing = _downloads.value.firstOrNull { it.id == link.id }
+        if (existing != null && existing.status.isActive) return EnqueueResult.ALREADY_ACTIVE
+
+        val task = YtDlpDownload(
+            id = link.id,
+            url = link.url,
+            isYouTube = link.isYouTube,
+            title = titleHint?.takeIf { it.isNotBlank() } ?: if (link.isYouTube) "YouTube audio" else link.url,
+            artist = artistHint?.takeIf { it.isNotBlank() },
+            thumbnailUrl = if (link.isYouTube) youTubeThumbnailUrl(link.id) else null,
+            playlistId = playlistId,
+            hasUserMetadata = !titleHint.isNullOrBlank() && !artistHint.isNullOrBlank(),
+        )
+        _downloads.update { list -> listOf(task) + list.filterNot { it.id == task.id } }
+        warmUp()
+        jobs[task.id] = scope.launch(Dispatchers.IO) { runDownload(task) }
+        return EnqueueResult.STARTED
+    }
+
+    fun cancel(id: String) {
+        runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
+        jobs.remove(id)?.cancel()
+        updateTask(id) { it.copy(status = DownloadStatus.CANCELED, progress = -1f) }
+        notifier.cancel(id)
+    }
+
+    fun retry(id: String) {
+        val task = _downloads.value.firstOrNull { it.id == id } ?: return
+        if (task.hasUserMetadata) {
+            enqueue(task.url, task.title, task.artist, task.playlistId)
+        } else {
+            enqueue(task.url, playlistId = task.playlistId)
+        }
+    }
+
+    fun dismiss(id: String) {
+        val task = _downloads.value.firstOrNull { it.id == id } ?: return
+        if (task.status.isActive) cancel(id)
+        _downloads.update { list -> list.filterNot { it.id == id } }
+        notifier.cancel(id)
+    }
+
+    fun clearFinished() {
+        val finished = _downloads.value.filterNot { it.status.isActive }
+        finished.forEach { notifier.cancel(it.id) }
+        _downloads.update { list -> list.filter { it.status.isActive } }
+    }
+
+    private suspend fun runDownload(initial: YtDlpDownload) {
+        val id = initial.id
+        try {
+            notifier.showProgress(initial)
+            if (!engineReady.await()) {
+                fail(id, _engine.value.message ?: "yt-dlp is not available on this device")
+                return
+            }
+
+            // Already downloaded? Just point at the existing track.
+            if (initial.isYouTube) {
+                val existingSong = repository.getSong(youTubeSongId(id))
+                val path = existingSong?.localUri?.removePrefix("file://")
+                if (existingSong?.sourceType == AudioSourceType.YOUTUBE_DOWNLOAD && path != null && File(path).exists()) {
+                    updateTask(id) {
+                        it.copy(status = DownloadStatus.COMPLETED, progress = 1f, songId = existingSong.id, title = existingSong.title)
+                    }
+                    notifier.cancel(id)
+                    _messages.tryEmit("\"${existingSong.title}\" is already downloaded")
+                    return
+                }
+            }
+
+            parallelDownloads.withPermit {
+                engineMutex.withLock { /* wait for any running update to finish */ }
+
+                // 1. Metadata
+                updateTask(id) { it.copy(status = DownloadStatus.FETCHING_INFO) }
+                val info = try {
+                    YoutubeDL.getInstance().getInfo(
+                        YoutubeDLRequest(initial.url).addOption("--no-playlist")
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    if (t is YoutubeDL.CanceledException) throw CancellationException("canceled")
+                    Log.w(TAG, "getInfo failed for ${initial.url}", t)
+                    null
+                }
+
+                val uploader = MediaLinks.cleanUploader(info?.uploader)
+                val rawTitle = info?.title ?: info?.fulltitle
+                val (parsedTitle, parsedArtist) = when {
+                    initial.hasUserMetadata -> initial.title to initial.artist
+                    rawTitle == null -> initial.title to initial.artist
+                    info?.uploader?.endsWith(" - Topic") == true -> rawTitle to uploader
+                    else -> MediaLinks.splitTitle(rawTitle)
+                }
+                val artist = initial.artist ?: parsedArtist ?: uploader ?: "YouTube"
+                val thumbUrl = info?.thumbnail ?: initial.thumbnailUrl
+                val durationMs = (info?.duration ?: 0).toLong() * 1000L
+                updateTask(id) {
+                    it.copy(
+                        title = parsedTitle,
+                        artist = artist,
+                        thumbnailUrl = thumbUrl,
+                        status = DownloadStatus.DOWNLOADING,
+                        progress = 0f,
+                    )
+                }
+
+                // 2. Audio stream. Prefer formats ExoPlayer plays natively so no ffmpeg is needed.
+                val stem = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                outputDir.listFiles { f -> f.name.startsWith("$stem.") }?.forEach { it.delete() }
+                val request = YoutubeDLRequest(initial.url)
+                    .addOption("--no-playlist")
+                    .addOption("-f", "bestaudio[ext=m4a]/bestaudio[acodec=opus]/bestaudio/best[height<=480]")
+                    .addOption("-o", "${outputDir.absolutePath}/$stem.%(ext)s")
+                    .addOption("--no-mtime")
+                    .addOption("--no-continue")
+                    .addOption("--retries", 3)
+                    .addOption("--fragment-retries", 3)
+                var lastReported = -1f
+                var lastNotifyAt = 0L
+                val response = YoutubeDL.getInstance().execute(request, id) { pct, eta, _ ->
+                    val fraction = (pct / 100f).coerceIn(0f, 1f)
+                    if (fraction - lastReported >= 0.01f || fraction >= 1f) {
+                        lastReported = fraction
+                        updateTask(id) { it.copy(progress = fraction, etaSeconds = eta) }
+                        val now = System.currentTimeMillis()
+                        if (now - lastNotifyAt > 750L) {
+                            lastNotifyAt = now
+                            _downloads.value.firstOrNull { it.id == id }?.let(notifier::showProgress)
+                        }
+                    }
+                }
+                if (response.exitCode != 0) {
+                    fail(id, friendlyError(response.err))
+                    return@withPermit
+                }
+
+                // 3. Register in the library
+                updateTask(id) { it.copy(status = DownloadStatus.SAVING, progress = 1f) }
+                val audioFile = outputDir.listFiles { f ->
+                    f.name.startsWith("$stem.") && !f.name.endsWith(".part") && !f.name.endsWith(".ytdl") &&
+                        !f.name.endsWith(".jpg")
+                }?.maxByOrNull { it.lastModified() }
+                if (audioFile == null || audioFile.length() == 0L) {
+                    fail(id, "Download finished but no audio file was produced")
+                    return@withPermit
+                }
+                val thumbFile = thumbUrl?.let { downloadThumbnail(it, File(outputDir, "$stem.jpg")) }
+                val song = repository.saveDownloadedTrack(
+                    mediaId = id,
+                    isYouTubeVideo = initial.isYouTube,
+                    title = parsedTitle,
+                    artistName = artist,
+                    durationMs = durationMs,
+                    audioFile = audioFile,
+                    thumbnailFile = thumbFile,
+                    fallbackThumbnailUrl = thumbUrl,
+                    playlistId = initial.playlistId,
+                )
+                updateTask(id) { it.copy(status = DownloadStatus.COMPLETED, songId = song.id, title = song.title) }
+                _downloads.value.firstOrNull { it.id == id }?.let(notifier::showCompleted)
+                _messages.tryEmit("Downloaded \"${song.title}\"")
+            }
+        } catch (e: CancellationException) {
+            updateTask(id) { if (it.status.isActive) it.copy(status = DownloadStatus.CANCELED) else it }
+            notifier.cancel(id)
+        } catch (t: YoutubeDL.CanceledException) {
+            updateTask(id) { it.copy(status = DownloadStatus.CANCELED) }
+            notifier.cancel(id)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Download failed for ${initial.url}", t)
+            fail(id, friendlyError(t.message))
+        } finally {
+            jobs.remove(id)
+        }
+    }
+
+    private fun fail(id: String, message: String) {
+        updateTask(id) { it.copy(status = DownloadStatus.FAILED, error = message, progress = -1f) }
+        _downloads.value.firstOrNull { it.id == id }?.let(notifier::showFailed)
+        _messages.tryEmit("Download failed: $message")
+    }
+
+    private fun updateTask(id: String, transform: (YtDlpDownload) -> YtDlpDownload) {
+        _downloads.update { list -> list.map { if (it.id == id) transform(it) else it } }
+    }
+
+    private suspend fun downloadThumbnail(url: String, target: File): File? = withContext(Dispatchers.IO) {
+        runCatching {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                instanceFollowRedirects = true
+            }
+            try {
+                if (connection.responseCode !in 200..299) return@runCatching null
+                connection.inputStream.use { input -> target.outputStream().use { input.copyTo(it) } }
+                target.takeIf { it.length() > 0L }
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun friendlyError(raw: String?): String {
+        val text = raw.orEmpty()
+        val errorLine = text.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("ERROR:") }
+            ?.removePrefix("ERROR:")?.trim()
+            ?: text.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }
+            ?: "Unknown error"
+        return when {
+            errorLine.contains("Sign in to confirm", ignoreCase = true) ->
+                "YouTube asked for a sign-in check. Update yt-dlp and try again later."
+            errorLine.contains("Private video", ignoreCase = true) -> "This video is private"
+            errorLine.contains("Video unavailable", ignoreCase = true) -> "This video is unavailable"
+            errorLine.contains("Unable to download", ignoreCase = true) && errorLine.contains("HTTP Error 403") ->
+                "YouTube refused the request (403). Try updating yt-dlp."
+            errorLine.contains("Unable to resolve host", ignoreCase = true) ||
+                errorLine.contains("Failed to resolve", ignoreCase = true) -> "No internet connection"
+            else -> errorLine.take(180)
+        }
+    }
+
+    private fun Throwable.shortMessage(): String =
+        (message ?: javaClass.simpleName).lineSequence().firstOrNull().orEmpty().take(120)
+
+    companion object {
+        private const val TAG = "YtDlpDownloads"
+        private const val KEY_LAST_UPDATE = "last_update_at"
+        private const val AUTO_UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
+        private const val MAX_PARALLEL_DOWNLOADS = 2
+    }
+}

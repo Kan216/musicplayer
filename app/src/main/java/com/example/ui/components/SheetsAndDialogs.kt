@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -120,6 +121,7 @@ fun TrackOptionsSheet(
     onCreatePlaylistAndAdd: () -> Unit,
     onOpenYouTube: ((String) -> Unit)? = null,
     onRemoveOffline: (() -> Unit)? = null,
+    onDownloadAudio: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showPlaylists by remember { mutableStateOf(false) }
@@ -193,15 +195,27 @@ fun TrackOptionsSheet(
                             onDismiss()
                         },
                     )
-                } else if (song.remoteVideoId != null && onOpenYouTube != null) {
-                    SheetActionRow(
-                        icon = Icons.Filled.OpenInNew,
-                        label = "Watch / Listen on YouTube",
-                        onClick = {
-                            onOpenYouTube(song.remoteVideoId)
-                            onDismiss()
-                        },
-                    )
+                } else {
+                    if (song.remoteVideoId != null && onDownloadAudio != null) {
+                        SheetActionRow(
+                            icon = Icons.Filled.Download,
+                            label = "Download Audio for Offline",
+                            onClick = {
+                                onDownloadAudio()
+                                onDismiss()
+                            },
+                        )
+                    }
+                    if (song.remoteVideoId != null && onOpenYouTube != null) {
+                        SheetActionRow(
+                            icon = Icons.Filled.OpenInNew,
+                            label = "Watch / Listen on YouTube",
+                            onClick = {
+                                onOpenYouTube(song.remoteVideoId)
+                                onDismiss()
+                            },
+                        )
+                    }
                 }
                 SheetActionRow(
                     icon = Icons.AutoMirrored.Filled.PlaylistAdd,
@@ -211,10 +225,10 @@ fun TrackOptionsSheet(
                 if (onRemoveOffline != null && song.isOfflineAvailable) {
                     SheetActionRow(
                         icon = Icons.Filled.DeleteOutline,
-                        label = if (song.sourceType == AudioSourceType.LOCAL_IMPORT) {
-                            "Remove Imported Track"
-                        } else {
-                            "Remove Offline Copy"
+                        label = when (song.sourceType) {
+                            AudioSourceType.LOCAL_IMPORT -> "Remove Imported Track"
+                            AudioSourceType.YOUTUBE_DOWNLOAD -> "Delete Downloaded Audio"
+                            else -> "Remove Offline Copy"
                         },
                         isDestructive = true,
                         onClick = {

@@ -23,6 +23,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+fun youTubeSongId(videoId: String): String = "yt_$videoId"
+
+fun youTubeThumbnailUrl(videoId: String): String = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+
 class MusicRepository(
     private val context: Context,
     private val dao: SonoraDao,
@@ -62,7 +66,7 @@ class MusicRepository(
      * Ensures a playable local URI exists for bundled sample tracks before handing them to ExoPlayer.
      */
     suspend fun resolvePlayableUri(song: SongEntity): String? = withContext(Dispatchers.IO) {
-        if (song.sourceType == AudioSourceType.LOCAL_IMPORT) {
+        if (AudioSourceType.isUserFile(song.sourceType)) {
             return@withContext song.localUri
         }
         if (song.sourceType == AudioSourceType.YOUTUBE_DISCOVERY) {
@@ -191,7 +195,26 @@ class MusicRepository(
 
     suspend fun removeOfflineTrack(song: SongEntity) = withContext(Dispatchers.IO) {
         dao.deleteDownloadedTrack(song.id)
-        if (song.sourceType == AudioSourceType.LOCAL_IMPORT) {
+        if (song.sourceType == AudioSourceType.YOUTUBE_DOWNLOAD) {
+            deleteFileUri(song.localUri)
+            deleteFileUri(song.artworkKey)
+            val videoId = song.remoteVideoId
+            if (videoId != null && song.id == youTubeSongId(videoId)) {
+                // Keep the track in the library (and its playlists / likes) as a streamable link.
+                dao.upsertSongKeepingRelations(
+                    song.copy(
+                        sourceType = AudioSourceType.YOUTUBE_DISCOVERY,
+                        localUri = null,
+                        artworkKey = youTubeThumbnailUrl(videoId),
+                        audioQualityLabel = "YouTube · Link",
+                        fileSizeBytes = 0L,
+                        isOfflineAvailable = false,
+                    )
+                )
+            } else {
+                dao.deleteSongById(song.id)
+            }
+        } else if (song.sourceType == AudioSourceType.LOCAL_IMPORT) {
             dao.deleteSongById(song.id)
         } else {
             song.localUri?.let { uriStr ->
@@ -214,9 +237,13 @@ class MusicRepository(
     ): SongEntity = withContext(Dispatchers.IO) {
         val cleanTitle = title.trim().ifBlank { "YouTube Track" }
         val cleanArtist = artistName.trim().ifBlank { "YouTube Artist" }
-        val songId = "yt_$videoId"
-        val thumbUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
-        val entity = SongEntity(
+        val songId = youTubeSongId(videoId)
+        val thumbUrl = youTubeThumbnailUrl(videoId)
+        val existing = dao.getSongById(songId)
+        val entity = if (existing != null && existing.sourceType == AudioSourceType.YOUTUBE_DOWNLOAD) {
+            // Already downloaded: keep the offline file, just refresh the user-entered metadata.
+            existing.copy(title = cleanTitle, artistName = cleanArtist)
+        } else SongEntity(
             id = songId,
             title = cleanTitle,
             artistId = "yt_artist_${cleanArtist.lowercase().replace(" ", "_")}",
@@ -233,9 +260,9 @@ class MusicRepository(
             audioQualityLabel = "YouTube · Link",
             fileSizeBytes = 0L,
             isOfflineAvailable = false,
-            addedAt = System.currentTimeMillis(),
+            addedAt = existing?.addedAt ?: System.currentTimeMillis(),
         )
-        dao.upsertSong(entity)
+        dao.upsertSongKeepingRelations(entity)
         if (saveToLiked) {
             dao.insertLikedSong(LikedSongEntity(songId))
         }
@@ -245,6 +272,80 @@ class MusicRepository(
             dao.touchPlaylist(playlistId, System.currentTimeMillis())
         }
         entity
+    }
+
+    /**
+     * Registers an audio file downloaded with yt-dlp. YouTube videos reuse the `yt_<id>` song id so
+     * a previously saved link (with its likes and playlist entries) becomes playable offline.
+     */
+    suspend fun saveDownloadedTrack(
+        mediaId: String,
+        isYouTubeVideo: Boolean,
+        title: String,
+        artistName: String,
+        durationMs: Long,
+        audioFile: java.io.File,
+        thumbnailFile: java.io.File?,
+        fallbackThumbnailUrl: String?,
+        playlistId: String? = null,
+    ): SongEntity = withContext(Dispatchers.IO) {
+        val songId = if (isYouTubeVideo) youTubeSongId(mediaId) else "ytdl_$mediaId"
+        val existing = dao.getSongById(songId)
+        val cleanArtist = artistName.trim().ifBlank { existing?.artistName ?: "YouTube" }
+        val ext = audioFile.extension.uppercase().ifBlank { "AUDIO" }
+        val quality = when (ext) {
+            "M4A", "MP4" -> "M4A · AAC"
+            "WEBM", "OPUS" -> "OPUS · WebM"
+            "MP3" -> "MP3"
+            else -> ext
+        }
+        val artwork = thumbnailFile?.takeIf { it.exists() }?.let { Uri.fromFile(it).toString() }
+            ?: fallbackThumbnailUrl
+            ?: (if (isYouTubeVideo) youTubeThumbnailUrl(mediaId) else "img_album_pulse")
+        val entity = SongEntity(
+            id = songId,
+            title = title.trim().ifBlank { existing?.title ?: "Downloaded Track" },
+            artistId = "yt_artist_${cleanArtist.lowercase().replace(" ", "_")}",
+            artistName = cleanArtist,
+            albumId = "yt_downloads",
+            albumTitle = "YouTube Downloads",
+            durationMs = durationMs.takeIf { it > 0L } ?: existing?.durationMs ?: 0L,
+            artworkKey = artwork,
+            sourceType = AudioSourceType.YOUTUBE_DOWNLOAD,
+            localUri = Uri.fromFile(audioFile).toString(),
+            remoteVideoId = if (isYouTubeVideo) mediaId else null,
+            genre = "YouTube",
+            releaseYear = existing?.releaseYear ?: 2026,
+            audioQualityLabel = quality,
+            fileSizeBytes = audioFile.length(),
+            isOfflineAvailable = true,
+            lyrics = existing?.lyrics.orEmpty(),
+            playCount = existing?.playCount ?: 0,
+            addedAt = existing?.addedAt ?: System.currentTimeMillis(),
+        )
+        dao.upsertSongKeepingRelations(entity)
+        dao.upsertDownloadedTrack(
+            DownloadedTrackEntity(
+                songId = songId,
+                localUri = entity.localUri.orEmpty(),
+                fileSizeBytes = entity.fileSizeBytes,
+                format = ext,
+            )
+        )
+        if (playlistId != null) {
+            val nextPos = dao.getNextPlaylistPosition(playlistId)
+            dao.insertPlaylistSong(PlaylistSongCrossRef(playlistId, songId, nextPos, System.currentTimeMillis()))
+            dao.touchPlaylist(playlistId, System.currentTimeMillis())
+        }
+        entity
+    }
+
+    suspend fun getSong(songId: String): SongEntity? = withContext(Dispatchers.IO) { dao.getSongById(songId) }
+
+    private fun deleteFileUri(uriString: String?) {
+        if (uriString.isNullOrBlank() || !uriString.startsWith("file:")) return
+        val path = Uri.parse(uriString).path ?: return
+        runCatching { java.io.File(path).takeIf { it.exists() }?.delete() }
     }
 
     suspend fun toggleLike(songId: String): Boolean = withContext(Dispatchers.IO) {

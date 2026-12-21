@@ -1,7 +1,13 @@
 package com.example.ui.screens
 
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,44 +21,99 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdateAlt
+import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.download.DownloadStatus
+import com.example.data.download.EngineState
+import com.example.data.download.MediaLinks
+import com.example.data.download.YtDlpDownload
+import com.example.data.download.YtDlpEngineStatus
 import com.example.data.local.AudioSourceType
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.ArtworkImage
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TrackRowItem
 import com.example.ui.components.formatFileSize
+
+private enum class OfflineFilter(val label: String) {
+    ALL("All"),
+    YOUTUBE("YouTube"),
+    IMPORTED("Imported"),
+    BUNDLED("Bundled"),
+}
 
 @Composable
 fun DownloadsScreen(
     songs: List<SongEntity>,
     likedSongIds: Set<String>,
     playbackState: PlaybackUiState,
+    downloads: List<YtDlpDownload>,
+    engineStatus: YtDlpEngineStatus,
+    onDownloadLink: (String) -> Boolean,
+    onCancelDownload: (String) -> Unit,
+    onRetryDownload: (String) -> Unit,
+    onDismissDownload: (String) -> Unit,
+    onClearFinishedDownloads: () -> Unit,
+    onPlayDownloaded: (songId: String) -> Unit,
+    onUpdateYtDlp: () -> Unit,
+    onBrowseYouTube: () -> Unit,
     onPlaySong: (SongEntity, List<SongEntity>) -> Unit,
     onImportAudioClick: () -> Unit,
     onPrepareAllOfflineClick: () -> Unit,
@@ -62,13 +123,27 @@ fun DownloadsScreen(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    val offlineSongs = remember(songs) { songs.filter { it.isOfflineAvailable } }
-    val totalBytes = remember(offlineSongs) { offlineSongs.sumOf { it.fileSizeBytes } }
+    val offlineSongs = remember(songs) {
+        songs.filter { it.isOfflineAvailable }.sortedByDescending { it.addedAt }
+    }
+    var filter by rememberSaveable { mutableStateOf(OfflineFilter.ALL) }
+    val visibleSongs = remember(offlineSongs, filter) {
+        when (filter) {
+            OfflineFilter.ALL -> offlineSongs
+            OfflineFilter.YOUTUBE -> offlineSongs.filter { it.sourceType == AudioSourceType.YOUTUBE_DOWNLOAD }
+            OfflineFilter.IMPORTED -> offlineSongs.filter { it.sourceType == AudioSourceType.LOCAL_IMPORT }
+            OfflineFilter.BUNDLED -> offlineSongs.filter { it.sourceType == AudioSourceType.SAMPLE }
+        }
+    }
+    val youTubeBytes = remember(offlineSongs) {
+        offlineSongs.filter { it.sourceType == AudioSourceType.YOUTUBE_DOWNLOAD }.sumOf { it.fileSizeBytes }
+    }
     val importedBytes = remember(offlineSongs) {
         offlineSongs.filter { it.sourceType == AudioSourceType.LOCAL_IMPORT }.sumOf { it.fileSizeBytes }
     }
-    val sampleBytes = (totalBytes - importedBytes).coerceAtLeast(0L)
-    val maxGaugeBytes = (totalBytes.coerceAtLeast(25L * 1024L * 1024L)).toFloat()
+    val totalBytes = remember(offlineSongs) { offlineSongs.sumOf { it.fileSizeBytes } }
+    val sampleBytes = (totalBytes - importedBytes - youTubeBytes).coerceAtLeast(0L)
+    val hasFinished = downloads.any { !it.status.isActive }
 
     LazyColumn(
         modifier = modifier
@@ -78,184 +153,110 @@ fun DownloadsScreen(
             top = contentPadding.calculateTopPadding() + 12.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
-            Text(
-                text = "Downloads",
-                style = MaterialTheme.typography.displaySmall,
-                modifier = Modifier.padding(horizontal = 20.dp),
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Text(text = "Downloads", style = MaterialTheme.typography.displaySmall)
+                Text(
+                    text = "${offlineSongs.size} tracks ready offline · ${formatFileSize(totalBytes)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        item {
+            YouTubeDownloaderCard(
+                engineStatus = engineStatus,
+                onDownloadLink = onDownloadLink,
+                onUpdateYtDlp = onUpdateYtDlp,
+                onBrowseYouTube = onBrowseYouTube,
             )
         }
 
-        // Offline Storage Overview Card
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column {
-                            Text("Offline Storage", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "${offlineSongs.size} tracks ready without internet",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(
-                            text = if (totalBytes > 0L) formatFileSize(totalBytes) else "0 KB",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-
-                    // Segmented storage bar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f)),
-                    ) {
-                        val sampleFrac = (sampleBytes / maxGaugeBytes).coerceIn(0f, 1f)
-                        val importedFrac = (importedBytes / maxGaugeBytes).coerceIn(0f, 1f - sampleFrac)
-                        if (sampleFrac > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(sampleFrac)
-                                    .height(10.dp)
-                                    .background(MaterialTheme.colorScheme.primary),
-                            )
-                        }
-                        if (importedFrac > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(importedFrac)
-                                    .height(10.dp)
-                                    .background(MaterialTheme.colorScheme.secondary),
-                            )
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        LegendDot(MaterialTheme.colorScheme.primary, "Bundled (${formatFileSize(sampleBytes)})")
-                        LegendDot(MaterialTheme.colorScheme.secondary, "Imported (${formatFileSize(importedBytes)})")
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Button(
-                            onClick = onImportAudioClick,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("downloads_import_button"),
-                        ) {
-                            Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Import Audio")
-                        }
-                        OutlinedButton(
-                            onClick = onPrepareAllOfflineClick,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("downloads_prepare_button"),
-                        ) {
-                            Icon(Icons.Filled.DownloadDone, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Cache All")
-                        }
-                    }
-                }
-            }
-        }
-
-        // Policy / Authorized Source Info Card
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.06f)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            text = stringResource(R.string.offline_notice_title),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            text = stringResource(R.string.offline_notice_body),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            SectionHeader(title = "Offline Available Tracks (${offlineSongs.size})")
-        }
-
-        if (offlineSongs.isEmpty()) {
+        if (downloads.isNotEmpty()) {
             item {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(start = 20.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Filled.CloudDone,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(40.dp),
-                    )
-                    Text("No offline tracks stored yet", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Import your own MP3, FLAC, WAV, or M4A files or cache bundled tracks.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "Download queue",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (hasFinished) {
+                        TextButton(
+                            onClick = onClearFinishedDownloads,
+                            modifier = Modifier.testTag("downloads_clear_finished"),
+                        ) { Text("Clear finished") }
+                    }
                 }
             }
+            items(downloads, key = { "task_${it.id}" }) { task ->
+                DownloadTaskRow(
+                    task = task,
+                    onCancel = { onCancelDownload(task.id) },
+                    onRetry = { onRetryDownload(task.id) },
+                    onDismiss = { onDismissDownload(task.id) },
+                    onPlay = { task.songId?.let(onPlayDownloaded) },
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+        }
+
+        item {
+            StorageCard(
+                totalBytes = totalBytes,
+                sampleBytes = sampleBytes,
+                importedBytes = importedBytes,
+                youTubeBytes = youTubeBytes,
+                onImportAudioClick = onImportAudioClick,
+                onPrepareAllOfflineClick = onPrepareAllOfflineClick,
+            )
+        }
+
+        item { ResponsibleUseNotice() }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(title = "On this device")
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(OfflineFilter.entries) { option ->
+                        FilterChip(
+                            selected = filter == option,
+                            onClick = { filter = option },
+                            label = { Text(option.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.primary,
+                            ),
+                            modifier = Modifier.testTag("offline_filter_${option.name.lowercase()}"),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (visibleSongs.isEmpty()) {
+            item {
+                EmptyOfflineState(filter = filter)
+            }
         } else {
-            items(offlineSongs, key = { "offline_${it.id}" }) { song ->
+            items(visibleSongs, key = { "offline_${it.id}" }) { song ->
                 Box(modifier = Modifier.padding(horizontal = 8.dp)) {
                     TrackRowItem(
                         song = song,
                         isCurrent = playbackState.currentSong?.id == song.id,
                         isPlaying = playbackState.isPlaying,
                         isLiked = likedSongIds.contains(song.id),
-                        onClick = { onPlaySong(song, offlineSongs) },
+                        onClick = { onPlaySong(song, visibleSongs) },
                         onLikeToggle = { onLikeToggle(song.id) },
                         onMoreClick = { onTrackMoreClick(song) },
                         trailingContent = {
@@ -272,7 +273,7 @@ fun DownloadsScreen(
                                     Icon(
                                         Icons.Filled.DeleteOutline,
                                         contentDescription = stringResource(R.string.cd_remove),
-                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -282,6 +283,540 @@ fun DownloadsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun YouTubeDownloaderCard(
+    engineStatus: YtDlpEngineStatus,
+    onDownloadLink: (String) -> Boolean,
+    onUpdateYtDlp: () -> Unit,
+    onBrowseYouTube: () -> Unit,
+) {
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    var link by rememberSaveable { mutableStateOf("") }
+    val normalized = remember(link) { MediaLinks.normalize(link) }
+    val showInvalid = link.isNotBlank() && normalized == null
+
+    fun submit() {
+        if (normalized == null) return
+        if (onDownloadLink(link)) {
+            link = ""
+            focusManager.clearFocus()
+        }
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = Color.Transparent,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                            MaterialTheme.colorScheme.surfaceContainer,
+                        )
+                    )
+                )
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Download,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Download from YouTube", style = MaterialTheme.typography.titleMedium)
+                    EngineStatusLine(engineStatus)
+                }
+            }
+
+            OutlinedTextField(
+                value = link,
+                onValueChange = { link = it },
+                placeholder = { Text("Paste a YouTube link") },
+                singleLine = true,
+                isError = showInvalid,
+                supportingText = if (showInvalid) {
+                    { Text("That doesn't look like a link yet") }
+                } else null,
+                shape = RoundedCornerShape(16.dp),
+                leadingIcon = {
+                    Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(20.dp))
+                },
+                trailingIcon = {
+                    if (link.isEmpty()) {
+                        IconButton(
+                            onClick = {
+                                readClipboardText(context)?.let { clip ->
+                                    link = MediaLinks.extractFirstUrl(clip) ?: clip.trim()
+                                }
+                            },
+                            modifier = Modifier.testTag("downloads_paste_button"),
+                        ) {
+                            Icon(Icons.Filled.ContentPaste, contentDescription = stringResource(R.string.cd_paste))
+                        }
+                    } else {
+                        IconButton(onClick = { link = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_clear_search))
+                        }
+                    }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { submit() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.6f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.6f),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.10f),
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("downloads_link_input"),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(
+                    onClick = ::submit,
+                    enabled = normalized != null && engineStatus.state != EngineState.ERROR,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("downloads_download_button"),
+                ) {
+                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Download audio")
+                }
+                OutlinedButton(
+                    onClick = onBrowseYouTube,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("downloads_browse_button"),
+                ) {
+                    Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Browse")
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Tip: tap Share → Sonora in the YouTube app",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = onUpdateYtDlp,
+                    enabled = engineStatus.state == EngineState.READY,
+                    modifier = Modifier.testTag("downloads_update_ytdlp"),
+                ) {
+                    Icon(Icons.Filled.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Update yt-dlp", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EngineStatusLine(status: YtDlpEngineStatus) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        when (status.state) {
+            EngineState.IDLE, EngineState.INITIALIZING, EngineState.UPDATING -> CircularProgressIndicator(
+                modifier = Modifier.size(10.dp),
+                strokeWidth = 1.5.dp,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            EngineState.READY -> Box(
+                Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            EngineState.ERROR -> Icon(
+                Icons.Filled.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(12.dp),
+            )
+        }
+        val text = when (status.state) {
+            EngineState.READY -> "yt-dlp ${status.version ?: ""}".trim() + " · ready"
+            EngineState.ERROR -> status.message ?: "yt-dlp unavailable"
+            else -> status.message ?: "Preparing yt-dlp…"
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (status.state == EngineState.ERROR) {
+                MaterialTheme.colorScheme.tertiary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun DownloadTaskRow(
+    task: YtDlpDownload,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    onPlay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val animatedProgress by animateFloatAsState(targetValue = task.progress.coerceIn(0f, 1f), label = "dl_progress")
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .testTag("download_task_${task.id}"),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.06f)),
+        onClick = onPlay,
+        enabled = task.status == DownloadStatus.COMPLETED && task.songId != null,
+    ) {
+        Column(modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(10.dp)),
+                ) {
+                    ArtworkImage(
+                        artworkKey = task.thumbnailUrl ?: "img_album_pulse",
+                        modifier = Modifier.size(48.dp),
+                    )
+                    if (task.status == DownloadStatus.COMPLETED) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(Color.Black.copy(alpha = 0.45f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = task.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = statusText(task),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when (task.status) {
+                            DownloadStatus.FAILED -> MaterialTheme.colorScheme.tertiary
+                            DownloadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                when (task.status) {
+                    DownloadStatus.FAILED, DownloadStatus.CANCELED -> {
+                        IconButton(onClick = onRetry, modifier = Modifier.testTag("retry_${task.id}")) {
+                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.cd_retry_download))
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.cd_dismiss),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    DownloadStatus.COMPLETED -> {
+                        Icon(
+                            Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(horizontal = 4.dp)
+                                .size(20.dp),
+                        )
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.cd_dismiss),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    else -> IconButton(onClick = onCancel, modifier = Modifier.testTag("cancel_${task.id}")) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.cd_cancel_download),
+                        )
+                    }
+                }
+            }
+            AnimatedVisibility(visible = task.status.isActive) {
+                Column {
+                    Spacer(Modifier.height(10.dp))
+                    val trackColor = Color.White.copy(alpha = 0.08f)
+                    val modifierBar = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 10.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                    if (task.status == DownloadStatus.DOWNLOADING && task.progress >= 0f) {
+                        LinearProgressIndicator(
+                            progress = { animatedProgress },
+                            modifier = modifierBar,
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = trackColor,
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = modifierBar,
+                            color = MaterialTheme.colorScheme.secondary,
+                            trackColor = trackColor,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun statusText(task: YtDlpDownload): String {
+    val artist = task.artist?.let { "$it · " }.orEmpty()
+    return when (task.status) {
+        DownloadStatus.QUEUED -> "${artist}Waiting to start…"
+        DownloadStatus.FETCHING_INFO -> "${artist}Reading video info…"
+        DownloadStatus.DOWNLOADING -> {
+            val pct = (task.progress.coerceIn(0f, 1f) * 100).toInt()
+            val eta = if (task.etaSeconds > 0) " · ${formatEta(task.etaSeconds)} left" else ""
+            "$artist$pct%$eta"
+        }
+        DownloadStatus.SAVING -> "${artist}Saving to library…"
+        DownloadStatus.COMPLETED -> "${artist}Ready offline · tap to play"
+        DownloadStatus.FAILED -> task.error ?: "Download failed"
+        DownloadStatus.CANCELED -> "Canceled"
+    }
+}
+
+private fun formatEta(seconds: Long): String =
+    if (seconds >= 60) "${seconds / 60}m ${seconds % 60}s" else "${seconds}s"
+
+@Composable
+private fun StorageCard(
+    totalBytes: Long,
+    sampleBytes: Long,
+    importedBytes: Long,
+    youTubeBytes: Long,
+    onImportAudioClick: () -> Unit,
+    onPrepareAllOfflineClick: () -> Unit,
+) {
+    val gaugeMax = totalBytes.coerceAtLeast(25L * 1024L * 1024L).toFloat()
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Offline storage", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = if (totalBytes > 0L) formatFileSize(totalBytes) else "0 KB",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f)),
+            ) {
+                val segments = listOf(
+                    youTubeBytes to MaterialTheme.colorScheme.primary,
+                    importedBytes to MaterialTheme.colorScheme.secondary,
+                    sampleBytes to MaterialTheme.colorScheme.tertiary,
+                )
+                // Each segment's width is relative to the space remaining after the previous ones.
+                var remaining = 1f
+                segments.forEach { (bytes, color) ->
+                    val frac = (bytes / gaugeMax).coerceIn(0f, remaining)
+                    if (frac > 0f && remaining > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(frac)
+                                .height(10.dp)
+                                .background(color),
+                        )
+                        remaining -= frac
+                    }
+                }
+                if (remaining > 0f) Spacer(Modifier.weight(remaining))
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LegendDot(MaterialTheme.colorScheme.primary, "YouTube ${formatFileSize(youTubeBytes)}")
+                LegendDot(MaterialTheme.colorScheme.secondary, "Imported ${formatFileSize(importedBytes)}")
+                LegendDot(MaterialTheme.colorScheme.tertiary, "Bundled ${formatFileSize(sampleBytes)}")
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onImportAudioClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("downloads_import_button"),
+                ) {
+                    Icon(Icons.Filled.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Import files")
+                }
+                OutlinedButton(
+                    onClick = onPrepareAllOfflineClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("downloads_prepare_button"),
+                ) {
+                    Icon(Icons.Filled.DownloadDone, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Cache bundled")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResponsibleUseNotice() {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { expanded = !expanded }
+            .animateContentSize(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.06f)),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.offline_notice_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (expanded) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.offline_notice_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyOfflineState(filter: OfflineFilter) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            Icons.Filled.CloudDone,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(40.dp),
+        )
+        Text(
+            text = when (filter) {
+                OfflineFilter.YOUTUBE -> "No YouTube downloads yet"
+                OfflineFilter.IMPORTED -> "No imported files yet"
+                OfflineFilter.BUNDLED -> "Bundled tracks aren't cached yet"
+                OfflineFilter.ALL -> "No offline tracks stored yet"
+            },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            text = when (filter) {
+                OfflineFilter.YOUTUBE -> "Paste a link above or share one from the YouTube app."
+                OfflineFilter.IMPORTED -> "Import your own MP3, FLAC, WAV or M4A files."
+                OfflineFilter.BUNDLED -> "Tap \"Cache bundled\" to store the sample tracks."
+                OfflineFilter.ALL -> "Download from YouTube, import files, or cache bundled tracks."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -300,4 +835,11 @@ private fun LegendDot(color: Color, label: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+private fun readClipboardText(context: Context): String? {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return null
+    val clip = clipboard.primaryClip ?: return null
+    if (clip.itemCount == 0) return null
+    return clip.getItemAt(0).coerceToText(context)?.toString()?.takeIf { it.isNotBlank() }
 }

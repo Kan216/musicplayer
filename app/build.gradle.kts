@@ -20,7 +20,14 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // yt-dlp ships an embedded CPython runtime per ABI. Keep the common phone/emulator ABIs.
+    ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
   }
+
+  // youtubedl-android executes its bundled Python binaries from the native library
+  // directory, so native libs must be extracted to disk at install time.
+  packaging { jniLibs { useLegacyPackaging = true } }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
@@ -109,6 +116,7 @@ dependencies {
   implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
+  implementation(libs.youtubedl.android.library)
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)

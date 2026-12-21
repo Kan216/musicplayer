@@ -38,8 +38,17 @@
     <string name="section_genres">Browse Genres</string>
     <string name="section_artists">Featured Artists</string>
     <string name="section_new_discoveries">New Discoveries</string>
-    <string name="offline_notice_title">Authorized Offline Library</string>
-    <string name="offline_notice_body">Import MP3, FLAC, WAV, or M4A files from your device, or listen offline to bundled licensed sample tracks. YouTube discovery tracks play via supported links without restricted audio extraction.</string>
+    <string name="offline_notice_title">Use downloads responsibly</string>
+    <string name="offline_notice_body">Download only audio you own or have permission to save, such as your own uploads, Creative Commons, or public-domain recordings. Respect YouTube\'s Terms of Service and the rights of creators.</string>
     <string name="notification_channel_playback">Music Playback</string>
     <string name="notification_channel_playback_desc">Background audio controls and currently playing track information</string>
+    <string name="nav_downloads_badge">%1$d active downloads</string>
+    <string name="notification_channel_downloads">Downloads</string>
+    <string name="notification_channel_downloads_desc">Progress of audio downloaded with yt-dlp</string>
+    <string name="cd_download">Download audio</string>
+    <string name="cd_paste">Paste link</string>
+    <string name="cd_cancel_download">Cancel download</string>
+    <string name="cd_retry_download">Retry download</string>
+    <string name="cd_dismiss">Dismiss</string>
+    <string name="share_to_download">Download audio with Sonora</string>
 </resources>

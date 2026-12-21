@@ -36,6 +36,8 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -66,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.download.MediaLinks
 import com.example.data.local.AudioSourceType
 import com.example.data.local.SongEntity
 import com.example.ui.components.CreateEditPlaylistDialog
@@ -110,6 +113,10 @@ fun SonoraApp(viewModel: SonoraViewModel) {
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
 
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+    val ytDlpEngine by viewModel.ytDlpEngine.collectAsStateWithLifecycle()
+    val pendingTab by viewModel.pendingTab.collectAsStateWithLifecycle()
+    val activeDownloadCount = downloads.count { it.status.isActive }
 
     var currentTab by rememberSaveable { mutableStateOf(SonoraTab.HOME) }
     var openPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -180,6 +187,23 @@ fun SonoraApp(viewModel: SonoraViewModel) {
         openArtistId = null
     }
 
+    fun startDownload(input: String, title: String? = null, artist: String? = null, playlistId: String? = null): Boolean {
+        // Progress notifications need this on Android 13+.
+        ensureNotificationPermission()
+        return viewModel.downloadAudio(input, title, artist, playlistId)
+    }
+
+    // Share-sheet links and download notifications route here.
+    LaunchedEffect(pendingTab) {
+        val tab = pendingTab ?: return@LaunchedEffect
+        clearDetailScreens()
+        isNowPlayingOpen = false
+        isYouTubeBrowserOpen = false
+        currentTab = tab
+        if (tab == SonoraTab.DOWNLOADS) ensureNotificationPermission()
+        viewModel.consumePendingTab()
+    }
+
     LaunchedEffect(Unit) {
         viewModel.events.collect { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -216,10 +240,7 @@ fun SonoraApp(viewModel: SonoraViewModel) {
                                 currentTab = tab
                             },
                             icon = {
-                                Icon(
-                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = stringResource(tab.labelRes),
-                                )
+                                TabIcon(tab = tab, selected = selected, activeDownloads = activeDownloadCount)
                             },
                             label = { Text(stringResource(tab.labelRes)) },
                             colors = NavigationRailItemDefaults.colors(
@@ -284,10 +305,7 @@ fun SonoraApp(viewModel: SonoraViewModel) {
                                             currentTab = tab
                                         },
                                         icon = {
-                                            Icon(
-                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = stringResource(tab.labelRes),
-                                            )
+                                            TabIcon(tab = tab, selected = selected, activeDownloads = activeDownloadCount)
                                         },
                                         label = { Text(stringResource(tab.labelRes)) },
                                         colors = NavigationBarItemDefaults.colors(
@@ -484,6 +502,19 @@ fun SonoraApp(viewModel: SonoraViewModel) {
                                     songs = songs,
                                     likedSongIds = likedSongIds,
                                     playbackState = playbackState,
+                                    downloads = downloads,
+                                    engineStatus = ytDlpEngine,
+                                    onDownloadLink = { link -> startDownload(link) },
+                                    onCancelDownload = viewModel::cancelDownload,
+                                    onRetryDownload = viewModel::retryDownload,
+                                    onDismissDownload = viewModel::dismissDownload,
+                                    onClearFinishedDownloads = viewModel::clearFinishedDownloads,
+                                    onPlayDownloaded = { songId ->
+                                        ensureNotificationPermission()
+                                        viewModel.playDownloadedSong(songId)
+                                    },
+                                    onUpdateYtDlp = viewModel::updateYtDlp,
+                                    onBrowseYouTube = { openYouTubeSearch("") },
                                     onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
                                     onImportAudioClick = {
                                         audioPickerLauncher.launch(arrayOf("audio/*"))
@@ -562,6 +593,10 @@ fun SonoraApp(viewModel: SonoraViewModel) {
                         viewModel.saveYouTubeLink(videoId, title, artist, playlistId, saveToLiked)
                     },
                     onClose = { isYouTubeBrowserOpen = false },
+                    downloads = downloads,
+                    onDownloadAudio = { videoId, title, artist, playlistId ->
+                        startDownload(MediaLinks.canonicalYouTubeUrl(videoId), title, artist, playlistId)
+                    },
                 )
             }
         }
@@ -583,6 +618,14 @@ fun SonoraApp(viewModel: SonoraViewModel) {
             },
             onOpenYouTube = ::openYouTubeVideo,
             onRemoveOffline = { viewModel.removeOfflineTrack(song) },
+            onDownloadAudio = if (song.sourceType == AudioSourceType.YOUTUBE_DISCOVERY && song.remoteVideoId != null) {
+                {
+                    ensureNotificationPermission()
+                    viewModel.downloadSong(song)
+                }
+            } else {
+                null
+            },
         )
     }
 
@@ -628,5 +671,25 @@ fun SonoraApp(viewModel: SonoraViewModel) {
             onToggleAutoResume = viewModel::setAutoResume,
             onSelectQuality = viewModel::setAudioQuality,
         )
+    }
+}
+
+@Composable
+private fun TabIcon(tab: SonoraTab, selected: Boolean, activeDownloads: Int) {
+    val icon = if (selected) tab.selectedIcon else tab.unselectedIcon
+    if (tab == SonoraTab.DOWNLOADS && activeDownloads > 0) {
+        val badgeDescription = stringResource(R.string.nav_downloads_badge, activeDownloads)
+        BadgedBox(
+            badge = {
+                Badge(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) { Text("$activeDownloads") }
+            },
+        ) {
+            Icon(imageVector = icon, contentDescription = "${stringResource(tab.labelRes)}, $badgeDescription")
+        }
+    } else {
+        Icon(imageVector = icon, contentDescription = stringResource(tab.labelRes))
     }
 }
