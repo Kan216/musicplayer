@@ -52,6 +52,23 @@ jobs:
       - name: Ensure Gradle wrapper is executable
         run: chmod +x ./gradlew
 
+      # app/build.gradle.kts signs debug builds with ./debug.keystore (kept out of git).
+      # Create a standard Android debug keystore when it is missing; the cache keeps the same
+      # key across runs so newer debug APKs install over older ones.
+      - name: Restore debug keystore
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: sonora-debug-keystore-v1
+
+      - name: Create debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
