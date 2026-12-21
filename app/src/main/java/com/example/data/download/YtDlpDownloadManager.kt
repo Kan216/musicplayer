@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -353,7 +354,8 @@ class YtDlpDownloadManager(
             Log.e(TAG, "Download failed for ${initial.url}", t)
             fail(id, friendlyError(t.message))
         } finally {
-            jobs.remove(id)
+            // Only forget our own job: a retry may already have registered a newer one.
+            currentCoroutineContext()[Job]?.let { jobs.remove(id, it) }
         }
     }
 
