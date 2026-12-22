@@ -186,8 +186,8 @@ fun PlaylistDetailScreen(
             item {
                 EmptyState(
                     icon = Icons.AutoMirrored.Filled.QueueMusic,
-                    title = "This playlist is empty",
-                    body = "Open the ⋮ menu on any track and choose “Add to playlist”.",
+                    title = stringResource(R.string.empty_playlist_title),
+                    body = stringResource(R.string.empty_playlist_body),
                     modifier = Modifier.padding(vertical = 16.dp),
                 )
             }

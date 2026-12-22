@@ -273,7 +273,7 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(
                     title = stringResource(R.string.section_popular_tracks),
-                    actionLabel = "Explore",
+                    actionLabel = stringResource(R.string.title_explore),
                     onActionClick = onOpenExplore,
                 )
                 Column(modifier = Modifier.padding(horizontal = 8.dp)) {
@@ -335,7 +335,7 @@ private fun QuickAccessLikedTile(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.padding(end = 8.dp)) {
                 Text(
-                    text = "Liked Songs",
+                    text = stringResource(R.string.label_liked_songs),
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -571,15 +571,15 @@ private fun FirstRunIntroCard(onDismiss: () -> Unit, modifier: Modifier = Modifi
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "Welcome to Sonora",
+                text = stringResource(R.string.intro_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.a11yHeading(),
             )
             listOf(
-                "Tap any track to play it. Tracks marked “Opens in YouTube” play in the YouTube viewer.",
-                "Paste or share a YouTube link to Downloads to keep the audio for offline listening.",
-                "Import your own audio files from Library. Swipe the mini player up to open Now Playing.",
+                stringResource(R.string.intro_line_play),
+                stringResource(R.string.intro_line_download),
+                stringResource(R.string.intro_line_import),
             ).forEach { line ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
@@ -598,7 +598,7 @@ private fun FirstRunIntroCard(onDismiss: () -> Unit, modifier: Modifier = Modifi
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss, modifier = Modifier.testTag("first_run_intro_dismiss")) {
-                    Text("Got it")
+                    Text(stringResource(R.string.intro_dismiss))
                 }
             }
         }

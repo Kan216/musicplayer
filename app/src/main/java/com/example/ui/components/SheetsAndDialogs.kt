@@ -36,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.getValue
@@ -334,27 +336,27 @@ fun SettingsSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(text = "Audio & Playback Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.a11yHeading())
+            Text(text = stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.a11yHeading())
 
             SettingSwitchRow(
-                title = "Gapless Playback",
-                subtitle = "Seamless transitions between album tracks",
+                title = stringResource(R.string.settings_gapless),
+                subtitle = stringResource(R.string.settings_gapless_desc),
                 checked = preferences.gaplessPlayback,
                 onCheckedChange = onToggleGapless,
                 testTag = "settings_gapless_switch",
             )
 
             SettingSwitchRow(
-                title = "Headset Resume",
-                subtitle = "Handle Bluetooth and wired audio focus automatically",
+                title = stringResource(R.string.settings_headset),
+                subtitle = stringResource(R.string.settings_headset_desc),
                 checked = preferences.autoResumeOnHeadset,
                 onCheckedChange = onToggleAutoResume,
                 testTag = "settings_headset_switch",
             )
 
             SettingSwitchRow(
-                title = "Higher contrast",
-                subtitle = "Brighter secondary text and stronger borders",
+                title = stringResource(R.string.settings_high_contrast),
+                subtitle = stringResource(R.string.settings_high_contrast_desc),
                 checked = preferences.highContrast,
                 onCheckedChange = onToggleHighContrast,
                 testTag = "settings_high_contrast_switch",
@@ -362,7 +364,7 @@ fun SettingsSheet(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            Text("Preferred Offline Format", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.settings_offline_format), style = MaterialTheme.typography.titleSmall)
             listOf("Lossless", "High (320 kbps)", "Balanced (160 kbps)").forEach { option ->
                 Row(
                     modifier = Modifier

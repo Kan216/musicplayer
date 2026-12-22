@@ -147,7 +147,7 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Your Library",
+                    text = stringResource(R.string.title_library),
                     style = MaterialTheme.typography.displaySmall,
                     modifier = Modifier.a11yHeading().weight(1f),
                 )
@@ -204,7 +204,7 @@ fun LibraryScreen(
                                     .background(MaterialTheme.colorScheme.outline),
                             )
                             Text(
-                                text = "From",
+                                text = stringResource(R.string.library_filter_from),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(start = 8.dp),
@@ -294,7 +294,7 @@ fun LibraryScreen(
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Liked Songs", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.label_liked_songs), style = MaterialTheme.typography.titleMedium)
                             Text(
                                 "${likedSongs.size} favorite tracks",
                                 style = MaterialTheme.typography.bodySmall,
@@ -349,8 +349,8 @@ fun LibraryScreen(
             if (likedSongs.isEmpty()) {
                 item {
                     LibraryEmptyHint(
-                        title = "No liked songs yet",
-                        body = "Tap the heart icon on any track to save it here for quick replay.",
+                        title = stringResource(R.string.empty_liked_title),
+                        body = stringResource(R.string.empty_liked_body),
                     )
                 }
             } else {
@@ -443,7 +443,7 @@ fun LibraryScreen(
             if (savedYouTubeSongs.isEmpty()) {
                 item {
                     LibraryEmptyHint(
-                        title = "No saved YouTube songs yet",
+                        title = stringResource(R.string.empty_youtube_saved_title),
                         body = "Open any song in Explore's in-app YouTube browser and tap the bookmark icon to save it here.",
                     )
                 }

@@ -137,7 +137,7 @@ fun ExploreScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "Explore",
+                    text = stringResource(R.string.title_explore),
                     style = MaterialTheme.typography.displaySmall,
                     modifier = Modifier.a11yHeading(),
                 )

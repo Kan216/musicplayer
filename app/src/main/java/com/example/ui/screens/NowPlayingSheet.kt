@@ -275,7 +275,7 @@ fun NowPlayingScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Text(
-                                            text = "Lyrics",
+                                            text = stringResource(R.string.label_lyrics),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.primary,
                                         )
@@ -286,7 +286,7 @@ fun NowPlayingScreen(
                                             ) {
                                                 Text(
                                                     // Only claim "Synced" when the lyrics carry real LRC timestamps.
-                                                    text = if (parsed.isSynced) "Synced" else "Approximate timing",
+                                                    text = if (parsed.isSynced) stringResource(R.string.lyrics_synced) else stringResource(R.string.lyrics_approximate),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -628,7 +628,7 @@ fun NowPlayingScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "Lyrics",
+                            text = stringResource(R.string.label_lyrics),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (mode == PlayerOverlayMode.LYRICS) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
                         )

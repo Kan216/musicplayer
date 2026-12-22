@@ -163,7 +163,7 @@ fun DownloadsScreen(
     ) {
         item {
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Text(text = "Downloads", style = MaterialTheme.typography.displaySmall, modifier = Modifier.a11yHeading())
+                Text(text = stringResource(R.string.title_downloads), style = MaterialTheme.typography.displaySmall, modifier = Modifier.a11yHeading())
                 Text(
                     text = "${offlineSongs.size} tracks ready offline · ${formatFileSize(totalBytes)}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -795,16 +795,16 @@ private fun EmptyOfflineState(filter: OfflineFilter) {
     EmptyState(
         icon = Icons.Filled.CloudDone,
         title = when (filter) {
-            OfflineFilter.YOUTUBE -> "No YouTube downloads yet"
-            OfflineFilter.IMPORTED -> "No imported files yet"
-            OfflineFilter.BUNDLED -> "Bundled tracks aren't cached yet"
-            OfflineFilter.ALL -> "No offline tracks stored yet"
+            OfflineFilter.YOUTUBE -> stringResource(R.string.empty_offline_youtube_title)
+            OfflineFilter.IMPORTED -> stringResource(R.string.empty_offline_imported_title)
+            OfflineFilter.BUNDLED -> stringResource(R.string.empty_offline_bundled_title)
+            OfflineFilter.ALL -> stringResource(R.string.empty_offline_all_title)
         },
         body = when (filter) {
-            OfflineFilter.YOUTUBE -> "Paste a link above or share one from the YouTube app."
-            OfflineFilter.IMPORTED -> "Import your own MP3, FLAC, WAV or M4A files."
+            OfflineFilter.YOUTUBE -> stringResource(R.string.empty_offline_youtube_body)
+            OfflineFilter.IMPORTED -> stringResource(R.string.empty_offline_imported_body)
             OfflineFilter.BUNDLED -> "Tap \"Cache bundled\" to store the sample tracks."
-            OfflineFilter.ALL -> "Download from YouTube, import files, or cache bundled tracks."
+            OfflineFilter.ALL -> stringResource(R.string.empty_offline_all_body)
         },
     )
 }

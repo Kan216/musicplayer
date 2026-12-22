@@ -1,15 +1,11 @@
 package com.example.screenshots
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,7 +14,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.activity.ComponentActivity
 import android.graphics.Canvas
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.Density
 import com.example.ui.screens.DownloadsScreen
 import com.example.ui.screens.ExploreScreen
 import com.example.ui.screens.HomeScreen
@@ -27,6 +22,8 @@ import com.example.ui.screens.NowPlayingScreen
 import com.example.ui.theme.SonoraTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import androidx.compose.material3.Surface
+import org.robolectric.RuntimeEnvironment
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -54,8 +51,21 @@ class ScreenshotTest {
     private val noop: () -> Unit = {}
     private val pad = PaddingValues()
 
-    @Test fun home() = shoot("home") {
+    @Test fun home() = shoot("home", 1f) { homeContent() }
+    @Test fun homeLargeFont() = shoot("home_font2x", 2f) { homeContent() }
+    @Test fun homeFirstRun() = shoot("home_first_run", 1f) { homeContent(showIntro = true) }
+    @Test fun explore() = shoot("explore", 1f) { exploreContent() }
+    @Test fun exploreLargeFont() = shoot("explore_font2x", 2f) { exploreContent() }
+    @Test fun library() = shoot("library", 1f) { libraryContent() }
+    @Test fun libraryLargeFont() = shoot("library_font2x", 2f) { libraryContent() }
+    @Test fun downloads() = shoot("downloads", 1f) { downloadsContent() }
+    @Test fun downloadsLargeFont() = shoot("downloads_font2x", 2f) { downloadsContent() }
+    @Test fun nowPlaying() = shoot("now_playing", 1f) { nowPlayingContent() }
+    @Test fun nowPlayingLargeFont() = shoot("now_playing_font2x", 2f) { nowPlayingContent() }
+
+    @Composable private fun homeContent(showIntro: Boolean = false) {
         HomeScreen(
+            showIntro = showIntro,
             songs = SampleData.songs, recentlyPlayed = SampleData.songs.take(4), playlists = SampleData.playlists,
             likedSongIds = setOf("s1", "s2"), playbackState = SampleData.playback,
             onPlaySong = { _, _ -> }, onTogglePlayPause = noop, onOpenPlaylist = {}, onOpenLikedSongs = noop,
@@ -63,7 +73,7 @@ class ScreenshotTest {
         )
     }
 
-    @Test fun explore() = shoot("explore") {
+    @Composable private fun exploreContent() {
         ExploreScreen(
             query = "", recentYouTubeSearches = listOf("lofi beats", "synthwave mix"), onQueryChange = {},
             onSearchOnYouTube = {}, onRemoveRecentSearch = {}, onClearRecentSearches = noop, songs = SampleData.songs,
@@ -72,7 +82,7 @@ class ScreenshotTest {
         )
     }
 
-    @Test fun library() = shoot("library") {
+    @Composable private fun libraryContent() {
         LibraryScreen(
             songs = SampleData.songs, likedSongs = SampleData.songs.take(2), likedSongIds = setOf("s0", "s1"),
             playlists = SampleData.playlists, albums = SampleData.albums, artists = SampleData.artists,
@@ -82,7 +92,7 @@ class ScreenshotTest {
         )
     }
 
-    @Test fun downloads() = shoot("downloads") {
+    @Composable private fun downloadsContent() {
         DownloadsScreen(
             songs = SampleData.songs, likedSongIds = emptySet(), playbackState = SampleData.playback,
             downloads = SampleData.downloads, engineStatus = SampleData.engine, onDownloadLink = { true },
@@ -93,7 +103,7 @@ class ScreenshotTest {
         )
     }
 
-    @Test fun nowPlaying() = shoot("now_playing") {
+    @Composable private fun nowPlayingContent() {
         NowPlayingScreen(
             playbackState = SampleData.playback, isLiked = true, onDismiss = noop, onPlayPause = noop, onNext = noop,
             onPrevious = noop, onSeek = {}, onToggleShuffle = noop, onCycleRepeat = noop, onLikeToggle = noop,
@@ -101,29 +111,21 @@ class ScreenshotTest {
         )
     }
 
-    private fun shoot(name: String, content: @Composable () -> Unit) {
-        mutableFontScale.floatValue = 1f
+    private fun shoot(name: String, fontScale: Float, content: @Composable () -> Unit) {
+        // Font scale must be set before composing: Text reads it from the view's Density.
+        RuntimeEnvironment.setFontScale(fontScale)
         // Paused clock: infinite animations (equalizer bars, spinners) would otherwise never idle.
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            val base = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(base.density, mutableFontScale.floatValue)) {
-                SonoraTheme {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
-                }
+            SonoraTheme {
+                // Same as the app's Scaffold: a surface that provides onBackground as content colour.
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
             }
         }
-        for (scale in listOf(1f, 2f)) {
-            mutableFontScale.floatValue = scale
-            rule.mainClock.advanceTimeBy(1_500)
-            rule.waitForIdle()
-            val suffix = if (scale == 1f) "" else "_font${scale.toInt()}x"
-            save("$name$suffix", drawRoot())
-        }
-        mutableFontScale.floatValue = 1f
-        rule.mainClock.advanceTimeBy(500)
+        rule.mainClock.advanceTimeBy(1_500)
         rule.waitForIdle()
-        checkLabels(name)
+        save(name, drawRoot())
+        if (fontScale == 1f) checkLabels(name)
     }
 
     /** Software-draws the content view; unlike captureToImage it doesn't wait for a vsync frame. */
@@ -151,7 +153,8 @@ class ScreenshotTest {
         val small = mutableListOf<String>()
         fun visit(node: SemanticsNode) {
             val cfg = node.config
-            if (cfg.getOrNull(SemanticsActions.OnClick) != null) {
+            // Zero-size nodes are scrolled/clipped out of view, not real targets.
+            if (cfg.getOrNull(SemanticsActions.OnClick) != null && node.touchBoundsInRoot.width > 0f) {
                 val label = labelOf(node)
                 if (label.isBlank()) unlabeled += "node #${node.id} at ${node.boundsInRoot}"
                 val w = node.touchBoundsInRoot.width / density
@@ -185,7 +188,4 @@ class ScreenshotTest {
         return parts.joinToString(" ").trim()
     }
 
-    private companion object {
-        val mutableFontScale = androidx.compose.runtime.mutableFloatStateOf(1f)
-    }
 }
