@@ -136,13 +136,15 @@ Severity: 🔴 Critical (blocks a task or a group of users) · 🟡 Moderate (fr
 
 Effort: **S** ≤ ½ day · **M** 1–2 days · **L** 3–5 days
 
-### Phase 0 — Verify (S)
+### Phase 0 — Verify (S) ◐ Partly automated
 
-- Capture screenshots of every screen on a 360dp phone and a 840dp tablet (a Paparazzi or Roborazzi test
-  harness also guards against visual regressions later).
-- Do a TalkBack walkthrough of the four core tasks: play a song, like it, add it to a playlist, download from a link.
-- Run at fontScale 2.0 and with "Remove animations" on.
-- Run Accessibility Scanner on each screen.
+- ✅ `ScreenshotTest` (Robolectric native graphics) renders Home, first-run Home, Explore, Library, Downloads
+  and Now Playing at font scale 1.0 and 2.0 on every CI run. The PNGs and an accessibility report are uploaded
+  as the `SONORA-ui-screenshots` artifact. A manual run (`log_screenshots: true`) also prints JPEG previews
+  to the job log.
+- ✅ The same test fails if any clickable element has no accessible label, and it lists touch targets under 48dp.
+  The latest run found 0 unlabeled controls and 0 small on-screen targets.
+- ☐ Still to do on a device: a TalkBack walkthrough of the four core tasks, "Remove animations", and Accessibility Scanner.
 
 ### Phase 1 — Critical fixes and quick wins (1 sprint) ✅ Implemented
 
@@ -159,7 +161,11 @@ Effort: **S** ≤ ½ day · **M** 1–2 days · **L** 3–5 days
 | Rename "SYNCED" lyrics to "Lyrics" | U4 | S | No false claim of sync |
 | Error snackbars long, with Retry | A12 | S | A failed download shows a Retry action |
 
-### Phase 2 — Core UX (1–2 sprints)
+### Phase 2 — Core UX (1–2 sprints) ✅ Implemented
+
+> Per-tab scroll is kept with a saved `LazyListState` per tab; re-tapping a tab scrolls to the top.
+> YouTube rows show "Opens in YouTube" and a Download button, with progress and a TalkBack action.
+> Swipe gestures follow the finger, give a haptic on skip, and always have a button alternative.
 
 | Item | Findings | Effort |
 |------|----------|--------|
@@ -171,7 +177,14 @@ Effort: **S** ≤ ½ day · **M** 1–2 days · **L** 3–5 days
 | Library filters split into type and source | U10 | S |
 | Large-font layout pass (`heightIn`, 2-line titles) | A6 | M |
 
-### Phase 3 — Design-system hardening and polish (ongoing)
+### Phase 3 — Design-system hardening and polish ✅ Implemented (copy migration partial)
+
+> `SonoraSpacing`/`SonoraShape` live in `ui/theme/Tokens.kt`, and a CI step rejects raw
+> `RoundedCornerShape(<n>.dp)` outside the theme. Failures and destructive actions use the new `error` role.
+> Higher contrast is a Settings switch. `LrcParser` handles timestamps and `[offset]`, and the badge reads
+> "Synced" only for real LRC. Screen titles, the intro, settings and empty states are in `strings.xml`.
+> Older in-screen copy still needs migrating.
+
 
 | Item | Effort |
 |------|--------|
@@ -181,6 +194,14 @@ Effort: **S** ≤ ½ day · **M** 1–2 days · **L** 3–5 days
 | Real `.lrc` synced lyrics (when files exist) | M |
 | Optional higher-contrast mode; dynamic Home gradient (time of day or current track) | M |
 | Screenshot tests (Roborazzi) and Compose a11y checks in CI (`enableAccessibilityChecks()`) | M |
+
+### Premium visual pass ✅ Implemented
+
+- The bundled fonts were single Regular files, so no "Bold" ever rendered. They are replaced with Plus Jakarta Sans
+  400–800 (OFL). Large titles are ExtraBold with tight tracking.
+- Now Playing is led by the artwork: a blurred, enlarged cover backdrop (Android 12+; an accent gradient on older
+  versions), artwork that springs back when paused, and white monochrome controls.
+- Floating frosted mini player; the nav bar marks the selected tab by colour only; fewer competing accent colours.
 
 ---
 
