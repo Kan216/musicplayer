@@ -733,6 +733,7 @@ fun SonoraApp(viewModel: SonoraViewModel) {
             onToggleGapless = viewModel::setGaplessPlayback,
             onToggleAutoResume = viewModel::setAutoResume,
             onSelectQuality = viewModel::setAudioQuality,
+            onToggleHighContrast = viewModel::setHighContrast,
         )
     }
 }

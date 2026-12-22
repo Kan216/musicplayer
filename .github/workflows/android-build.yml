@@ -74,6 +74,14 @@ jobs:
               -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Check design tokens
+        run: |
+          # Corner radii come from ui/theme/Tokens.kt (SonoraShape); see docs/UX_IMPROVEMENT_PLAN.md Phase 3.
+          if grep -rnE 'RoundedCornerShape\([0-9.]+\.dp\)' app/src/main/java --include=*.kt | grep -v '/ui/theme/'; then
+            echo "::error::Use SonoraShape tokens instead of raw RoundedCornerShape(<n>.dp)."
+            exit 1
+          fi
+
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 

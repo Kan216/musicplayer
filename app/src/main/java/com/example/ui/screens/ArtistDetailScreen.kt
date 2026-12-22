@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
@@ -44,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.SonoraShape
 import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.SongEntity
@@ -201,7 +201,7 @@ fun ArtistDetailScreen(
                             Column(
                                 modifier = Modifier
                                     .width(152.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(SonoraShape.md)
                                     .clickable { onAlbumClick(album.id) }
                                     .testTag("artist_album_${album.id}"),
                             ) {
@@ -210,7 +210,7 @@ fun ArtistDetailScreen(
                                     contentDescription = null,
                                     modifier = Modifier
                                         .size(152.dp)
-                                        .clip(RoundedCornerShape(14.dp)),
+                                        .clip(SonoraShape.md),
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(

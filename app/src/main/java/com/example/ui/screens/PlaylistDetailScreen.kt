@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -32,6 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import com.example.ui.components.EmptyState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.SonoraShape
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
@@ -108,7 +110,7 @@ fun PlaylistDetailScreen(
                             Icon(
                                 Icons.Filled.DeleteOutline,
                                 contentDescription = "Delete playlist",
-                                tint = MaterialTheme.colorScheme.tertiary,
+                                tint = MaterialTheme.colorScheme.error,
                             )
                         }
                     }
@@ -120,7 +122,7 @@ fun PlaylistDetailScreen(
                         contentDescription = null,
                         modifier = Modifier
                             .size(116.dp)
-                            .clip(RoundedCornerShape(18.dp)),
+                            .clip(SonoraShape.lg),
                     )
                     Spacer(Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -182,18 +184,12 @@ fun PlaylistDetailScreen(
 
         if (songs.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "This playlist is empty. Tap the 3-dot menu on any track to add it here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                EmptyState(
+                    icon = Icons.AutoMirrored.Filled.QueueMusic,
+                    title = "This playlist is empty",
+                    body = "Open the ⋮ menu on any track and choose “Add to playlist”.",
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
             }
         } else {
             itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
@@ -233,7 +229,7 @@ fun PlaylistDetailScreen(
                                     Icon(
                                         Icons.Filled.DeleteOutline,
                                         contentDescription = stringResource(R.string.cd_remove),
-                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }

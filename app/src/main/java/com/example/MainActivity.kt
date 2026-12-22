@@ -11,6 +11,8 @@ import androidx.activity.viewModels
 import com.example.ui.SonoraApp
 import com.example.ui.SonoraViewModel
 import com.example.ui.theme.SonoraTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 
 class MainActivity : ComponentActivity() {
 
@@ -31,7 +33,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
-            SonoraTheme {
+            val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+            SonoraTheme(highContrast = prefs.highContrast) {
                 SonoraApp(viewModel = viewModel)
             }
         }

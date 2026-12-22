@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Favorite
@@ -27,6 +26,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.example.ui.theme.SonoraSpacing
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -48,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.SonoraShape
 import com.example.data.local.AudioSourceType
 import com.example.data.local.SongEntity
 import java.util.Locale
@@ -100,10 +104,63 @@ fun SectionHeader(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(SonoraShape.pill)
                     .clickable(onClick = onActionClick)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             )
+        }
+    }
+}
+
+/**
+ * Shared empty state (Phase 3): icon, title, one-line guidance and an optional action, so every
+ * list explains what goes there and how to fill it.
+ */
+@Composable
+fun EmptyState(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = SonoraSpacing.gutter),
+        shape = SonoraShape.lg,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(SonoraSpacing.xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(36.dp),
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (actionLabel != null && onAction != null) {
+                TextButton(onClick = onAction) { Text(actionLabel) }
+            }
         }
     }
 }
@@ -128,7 +185,7 @@ fun SourceQualityBadge(
     Surface(
         modifier = modifier,
         color = bgColor,
-        shape = RoundedCornerShape(6.dp),
+        shape = SonoraShape.xs,
         border = BorderStroke(0.5.dp, fgColor.copy(alpha = 0.25f)),
     ) {
         Row(
@@ -212,7 +269,7 @@ fun TrackRowItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(SonoraShape.md)
             .background(
                 if (isCurrent) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent
             )
@@ -268,13 +325,13 @@ fun TrackRowItem(
                 contentDescription = null, // decorative: the row label names the track
                 modifier = Modifier
                     .size(52.dp)
-                    .clip(RoundedCornerShape(10.dp)),
+                    .clip(SonoraShape.sm),
             )
             if (isCurrent && rank == null) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(SonoraShape.sm)
                         .background(Color.Black.copy(alpha = 0.45f)),
                     contentAlignment = Alignment.Center,
                 ) {

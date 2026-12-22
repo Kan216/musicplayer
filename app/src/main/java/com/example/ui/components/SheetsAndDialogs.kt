@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -37,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AudioSourceType
+import com.example.ui.theme.SonoraShape
 import com.example.data.local.PlaylistSummary
 import com.example.data.local.SongEntity
 import com.example.data.preferences.UserPreferences
@@ -147,7 +149,7 @@ fun TrackOptionsSheet(
                     contentDescription = null,
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(SonoraShape.md),
                 )
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -269,7 +271,7 @@ fun TrackOptionsSheet(
                                 contentDescription = null,
                                 modifier = Modifier
                                     .size(42.dp)
-                                    .clip(RoundedCornerShape(8.dp)),
+                                    .clip(SonoraShape.sm),
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -295,7 +297,7 @@ private fun SheetActionRow(
     isDestructive: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val tint = if (isDestructive) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onBackground
+    val tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -317,6 +319,7 @@ fun SettingsSheet(
     onToggleGapless: (Boolean) -> Unit,
     onToggleAutoResume: (Boolean) -> Unit,
     onSelectQuality: (String) -> Unit,
+    onToggleHighContrast: (Boolean) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -333,45 +336,29 @@ fun SettingsSheet(
         ) {
             Text(text = "Audio & Playback Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.a11yHeading())
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Gapless Playback", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Seamless transitions between album tracks",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = preferences.gaplessPlayback,
-                    onCheckedChange = onToggleGapless,
-                    modifier = Modifier.testTag("settings_gapless_switch"),
-                )
-            }
+            SettingSwitchRow(
+                title = "Gapless Playback",
+                subtitle = "Seamless transitions between album tracks",
+                checked = preferences.gaplessPlayback,
+                onCheckedChange = onToggleGapless,
+                testTag = "settings_gapless_switch",
+            )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Headset Resume", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Handle Bluetooth and wired audio focus automatically",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = preferences.autoResumeOnHeadset,
-                    onCheckedChange = onToggleAutoResume,
-                    modifier = Modifier.testTag("settings_headset_switch"),
-                )
-            }
+            SettingSwitchRow(
+                title = "Headset Resume",
+                subtitle = "Handle Bluetooth and wired audio focus automatically",
+                checked = preferences.autoResumeOnHeadset,
+                onCheckedChange = onToggleAutoResume,
+                testTag = "settings_headset_switch",
+            )
+
+            SettingSwitchRow(
+                title = "Higher contrast",
+                subtitle = "Brighter secondary text and stronger borders",
+                checked = preferences.highContrast,
+                onCheckedChange = onToggleHighContrast,
+                testTag = "settings_high_contrast_switch",
+            )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -380,7 +367,7 @@ fun SettingsSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(SonoraShape.sm)
                         .clickable { onSelectQuality(option) }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -411,5 +398,37 @@ fun SettingsSheet(
                 )
             }
         }
+    }
+}
+
+/** Whole row toggles the switch, and TalkBack reads title, subtitle and state as one control. */
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(SonoraShape.sm)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 6.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

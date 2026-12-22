@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -62,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.example.ui.components.EmptyState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +81,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.SonoraShape
 import com.example.data.download.DownloadStatus
 import com.example.data.download.EngineState
 import com.example.data.download.MediaLinks
@@ -316,7 +317,7 @@ private fun YouTubeDownloaderCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
-        shape = RoundedCornerShape(24.dp),
+        shape = SonoraShape.xl,
         color = Color.Transparent,
         border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
     ) {
@@ -337,7 +338,7 @@ private fun YouTubeDownloaderCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(SonoraShape.md)
                         .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -364,7 +365,7 @@ private fun YouTubeDownloaderCard(
                 supportingText = if (showInvalid) {
                     { Text("That doesn't look like a link yet") }
                 } else null,
-                shape = RoundedCornerShape(16.dp),
+                shape = SonoraShape.md,
                 leadingIcon = {
                     Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(20.dp))
                 },
@@ -464,7 +465,7 @@ private fun EngineStatusLine(status: YtDlpEngineStatus) {
             EngineState.ERROR -> Icon(
                 Icons.Filled.ErrorOutline,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
+                tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(12.dp),
             )
         }
@@ -477,7 +478,7 @@ private fun EngineStatusLine(status: YtDlpEngineStatus) {
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = if (status.state == EngineState.ERROR) {
-                MaterialTheme.colorScheme.tertiary
+                MaterialTheme.colorScheme.error
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
@@ -502,9 +503,9 @@ private fun DownloadTaskRow(
             .fillMaxWidth()
             .animateContentSize()
             .testTag("download_task_${task.id}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = SonoraShape.md,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.06f)),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         onClick = onPlay,
         enabled = task.status == DownloadStatus.COMPLETED && task.songId != null,
     ) {
@@ -513,7 +514,7 @@ private fun DownloadTaskRow(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(10.dp)),
+                        .clip(SonoraShape.sm),
                 ) {
                     ArtworkImage(
                         artworkKey = task.thumbnailUrl ?: "img_album_pulse",
@@ -548,7 +549,7 @@ private fun DownloadTaskRow(
                         text = statusText(task),
                         style = MaterialTheme.typography.bodySmall,
                         color = when (task.status) {
-                            DownloadStatus.FAILED -> MaterialTheme.colorScheme.tertiary
+                            DownloadStatus.FAILED -> MaterialTheme.colorScheme.error
                             DownloadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -657,9 +658,9 @@ private fun StorageCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
-        shape = RoundedCornerShape(20.dp),
+        shape = SonoraShape.lg,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -749,12 +750,12 @@ private fun ResponsibleUseNotice() {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(SonoraShape.md)
             .clickable { expanded = !expanded }
             .animateContentSize(),
-        shape = RoundedCornerShape(16.dp),
+        shape = SonoraShape.md,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.06f)),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -791,39 +792,21 @@ private fun ResponsibleUseNotice() {
 
 @Composable
 private fun EmptyOfflineState(filter: OfflineFilter) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(
-            Icons.Filled.CloudDone,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(40.dp),
-        )
-        Text(
-            text = when (filter) {
-                OfflineFilter.YOUTUBE -> "No YouTube downloads yet"
-                OfflineFilter.IMPORTED -> "No imported files yet"
-                OfflineFilter.BUNDLED -> "Bundled tracks aren't cached yet"
-                OfflineFilter.ALL -> "No offline tracks stored yet"
-            },
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
-            text = when (filter) {
-                OfflineFilter.YOUTUBE -> "Paste a link above or share one from the YouTube app."
-                OfflineFilter.IMPORTED -> "Import your own MP3, FLAC, WAV or M4A files."
-                OfflineFilter.BUNDLED -> "Tap \"Cache bundled\" to store the sample tracks."
-                OfflineFilter.ALL -> "Download from YouTube, import files, or cache bundled tracks."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    EmptyState(
+        icon = Icons.Filled.CloudDone,
+        title = when (filter) {
+            OfflineFilter.YOUTUBE -> "No YouTube downloads yet"
+            OfflineFilter.IMPORTED -> "No imported files yet"
+            OfflineFilter.BUNDLED -> "Bundled tracks aren't cached yet"
+            OfflineFilter.ALL -> "No offline tracks stored yet"
+        },
+        body = when (filter) {
+            OfflineFilter.YOUTUBE -> "Paste a link above or share one from the YouTube app."
+            OfflineFilter.IMPORTED -> "Import your own MP3, FLAC, WAV or M4A files."
+            OfflineFilter.BUNDLED -> "Tap \"Cache bundled\" to store the sample tracks."
+            OfflineFilter.ALL -> "Download from YouTube, import files, or cache bundled tracks."
+        },
+    )
 }
 
 @Composable

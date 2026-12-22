@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
@@ -38,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.SonoraShape
 import com.example.playback.PlaybackUiState
 
 @Composable
@@ -66,12 +66,12 @@ fun MiniPlayer(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .swipeToSkip(key = song.id, onNext = onNext, onSwipeUp = onExpand)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(SonoraShape.md)
             .clickable(onClickLabel = stringResource(R.string.cd_open_now_playing), onClick = onExpand)
             .testTag("mini_player"),
-        shape = RoundedCornerShape(16.dp),
+        shape = SonoraShape.md,
         color = Color.Transparent,
-        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.12f)),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 6.dp,
     ) {
         Box(
@@ -97,7 +97,7 @@ fun MiniPlayer(
                         contentDescription = null,
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(10.dp)),
+                            .clip(SonoraShape.sm),
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {

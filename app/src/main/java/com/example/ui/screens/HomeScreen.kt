@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Favorite
@@ -49,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.SonoraShape
 import com.example.data.local.PlaylistSummary
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
@@ -304,12 +304,12 @@ private fun QuickAccessLikedTile(
     Surface(
         modifier = modifier
             .heightIn(min = 62.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(SonoraShape.md)
             .clickable(onClick = onClick)
             .testTag("quick_access_liked"),
-        shape = RoundedCornerShape(12.dp),
+        shape = SonoraShape.md,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -360,12 +360,12 @@ private fun QuickAccessPlaylistTile(
     Surface(
         modifier = modifier
             .heightIn(min = 62.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(SonoraShape.md)
             .clickable(onClick = onClick)
             .testTag("quick_access_${playlist.id}"),
-        shape = RoundedCornerShape(12.dp),
+        shape = SonoraShape.md,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ArtworkImage(
@@ -404,12 +404,12 @@ private fun ContinueListeningCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(SonoraShape.lg)
             .clickable(onClick = onPlayToggle)
             .testTag("continue_listening_card"),
-        shape = RoundedCornerShape(22.dp),
+        shape = SonoraShape.lg,
         color = Color.Transparent,
-        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.1f)),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Box(
             modifier = Modifier
@@ -432,7 +432,7 @@ private fun ContinueListeningCard(
                     contentDescription = null,
                     modifier = Modifier
                         .size(88.dp)
-                        .clip(RoundedCornerShape(16.dp)),
+                        .clip(SonoraShape.md),
                 )
                 Spacer(Modifier.width(16.dp))
                 Column(
@@ -509,7 +509,7 @@ private fun AlbumSquareCard(
     Column(
         modifier = Modifier
             .width(148.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(SonoraShape.md)
             .clickable(onClick = onClick),
     ) {
         Box(modifier = Modifier.size(148.dp)) {
@@ -518,7 +518,7 @@ private fun AlbumSquareCard(
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(14.dp)),
+                    .clip(SonoraShape.md),
             )
             if (isOffline) {
                 Surface(
@@ -562,7 +562,7 @@ private fun AlbumSquareCard(
 private fun FirstRunIntroCard(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth().testTag("first_run_intro"),
-        shape = RoundedCornerShape(20.dp),
+        shape = SonoraShape.lg,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {

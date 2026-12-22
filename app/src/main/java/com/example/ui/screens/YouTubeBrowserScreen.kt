@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -90,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
+import com.example.ui.theme.SonoraShape
 import com.example.data.download.DownloadStatus
 import com.example.data.download.YtDlpDownload
 import com.example.data.local.PlaylistSummary
@@ -327,7 +327,7 @@ fun YouTubeBrowserScreen(
                             Text(if (musicMode) "Search YouTube Music…" else "Search YouTube…")
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(50),
+                        shape = SonoraShape.pill,
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Filled.Search,
@@ -409,9 +409,9 @@ fun YouTubeBrowserScreen(
 
                     // YouTube / YT Music segmented toggle
                     Surface(
-                        shape = RoundedCornerShape(50),
+                        shape = SonoraShape.pill,
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Row(
                             modifier = Modifier.padding(3.dp),
@@ -493,9 +493,9 @@ fun YouTubeBrowserScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(24.dp),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = SonoraShape.lg,
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.1f)),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -676,7 +676,7 @@ private fun ModeTogglePill(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(50),
+        shape = SonoraShape.pill,
         color = if (selected) MaterialTheme.colorScheme.tertiary else Color.Transparent,
         modifier = Modifier
             .testTag(tag)
@@ -744,7 +744,7 @@ private fun SaveYouTubeTrackDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(SonoraShape.sm)
                         .clickable { saveToLiked = !saveToLiked }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -758,7 +758,7 @@ private fun SaveYouTubeTrackDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(SonoraShape.sm)
                         .clickable { downloadAudio = !downloadAudio }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -788,7 +788,7 @@ private fun SaveYouTubeTrackDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(SonoraShape.sm)
                                     .clickable {
                                         selectedPlaylistId = if (selectedPlaylistId == pl.id) null else pl.id
                                     }
@@ -880,7 +880,7 @@ private fun DownloadStatusPill(task: YtDlpDownload?, modifier: Modifier = Modifi
     AnimatedVisibility(visible = task != null, modifier = modifier.zIndex(1f)) {
         val current = task ?: return@AnimatedVisibility
         Surface(
-            shape = RoundedCornerShape(50),
+            shape = SonoraShape.pill,
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
             border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
             tonalElevation = 6.dp,

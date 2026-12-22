@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -76,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.SonoraShape
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
 import com.example.playback.RepeatModeState
@@ -166,7 +166,7 @@ fun NowPlayingScreen(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(SonoraShape.sm)
                         .clickable {
                             onDismiss()
                             onOpenAlbum(song.albumId)
@@ -221,8 +221,8 @@ fun NowPlayingScreen(
                                     onPrevious = onPrevious,
                                     maxRotationDegrees = 6f,
                                 )
-                                .shadow(24.dp, RoundedCornerShape(28.dp))
-                                .clip(RoundedCornerShape(28.dp)),
+                                .shadow(24.dp, SonoraShape.xl)
+                                .clip(SonoraShape.xl),
                         )
                     }
 
@@ -257,9 +257,9 @@ fun NowPlayingScreen(
 
                         Surface(
                             modifier = Modifier.fillMaxSize(),
-                            shape = RoundedCornerShape(24.dp),
+                            shape = SonoraShape.xl,
                             color = Color.Black.copy(alpha = 0.34f),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f)),
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             LazyColumn(
                                 state = listState,
@@ -281,7 +281,7 @@ fun NowPlayingScreen(
                                         )
                                         if (hasLyrics) {
                                             Surface(
-                                                shape = RoundedCornerShape(50),
+                                                shape = SonoraShape.pill,
                                                 color = MaterialTheme.colorScheme.primaryContainer,
                                             ) {
                                                 Text(
@@ -316,7 +316,7 @@ fun NowPlayingScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(SonoraShape.md)
                                             .background(
                                                 if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                                                 else Color.Transparent
@@ -349,9 +349,9 @@ fun NowPlayingScreen(
                     PlayerOverlayMode.QUEUE -> {
                         Surface(
                             modifier = Modifier.fillMaxSize(),
-                            shape = RoundedCornerShape(24.dp),
+                            shape = SonoraShape.xl,
                             color = Color.Black.copy(alpha = 0.28f),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f)),
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             Column(
                                 modifier = Modifier
@@ -370,7 +370,7 @@ fun NowPlayingScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
+                                                .clip(SonoraShape.md)
                                                 .background(
                                                     if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                                                     else Color.Transparent
@@ -384,7 +384,7 @@ fun NowPlayingScreen(
                                                 contentDescription = null,
                                                 modifier = Modifier
                                                     .size(44.dp)
-                                                    .clip(RoundedCornerShape(8.dp)),
+                                                    .clip(SonoraShape.sm),
                                             )
                                             Spacer(Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
@@ -446,7 +446,7 @@ fun NowPlayingScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(SonoraShape.sm)
                             .clickable {
                                 onDismiss()
                                 onOpenArtist(song.artistId)
@@ -610,7 +610,7 @@ fun NowPlayingScreen(
                     onClick = {
                         mode = if (mode == PlayerOverlayMode.LYRICS) PlayerOverlayMode.ARTWORK else PlayerOverlayMode.LYRICS
                     },
-                    shape = RoundedCornerShape(50),
+                    shape = SonoraShape.pill,
                     color = if (mode == PlayerOverlayMode.LYRICS) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = 0.08f),
                     modifier = Modifier
                         .testTag("now_playing_lyrics_toggle")
@@ -639,7 +639,7 @@ fun NowPlayingScreen(
                     onClick = {
                         mode = if (mode == PlayerOverlayMode.QUEUE) PlayerOverlayMode.ARTWORK else PlayerOverlayMode.QUEUE
                     },
-                    shape = RoundedCornerShape(50),
+                    shape = SonoraShape.pill,
                     color = if (mode == PlayerOverlayMode.QUEUE) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = 0.08f),
                     modifier = Modifier
                         .testTag("now_playing_queue_toggle")

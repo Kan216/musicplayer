@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
@@ -37,6 +36,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.filled.LibraryMusic
+import com.example.ui.components.EmptyState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.SonoraShape
 import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.AudioSourceType
@@ -260,15 +262,15 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(SonoraShape.md)
                         .clickable {
                             if (likedSongs.isNotEmpty()) {
                                 selectedFilter = LibraryFilter.LIKED
                             }
                         },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = SonoraShape.md,
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
@@ -277,7 +279,7 @@ fun LibraryScreen(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(SonoraShape.md)
                                 .background(
                                     Brush.linearGradient(
                                         listOf(
@@ -311,7 +313,7 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(SonoraShape.md)
                         .clickable { onOpenPlaylist(pl.id) }
                         .padding(8.dp)
                         .testTag("library_playlist_${pl.id}"),
@@ -322,7 +324,7 @@ fun LibraryScreen(
                         contentDescription = null,
                         modifier = Modifier
                             .size(58.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(SonoraShape.md),
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -376,7 +378,7 @@ fun LibraryScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(SonoraShape.md)
                             .clickable { onOpenAlbum(album.id) }
                             .padding(8.dp)
                             .testTag("library_album_${album.id}"),
@@ -387,7 +389,7 @@ fun LibraryScreen(
                             contentDescription = null,
                             modifier = Modifier
                                 .size(58.dp)
-                                .clip(RoundedCornerShape(12.dp)),
+                                .clip(SonoraShape.md),
                         )
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -410,7 +412,7 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(SonoraShape.md)
                         .clickable { onOpenArtist(artist.id) }
                         .padding(8.dp)
                         .testTag("library_artist_${artist.id}"),
@@ -492,24 +494,5 @@ fun LibraryScreen(
 
 @Composable
 private fun LibraryEmptyHint(title: String, body: String) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+    EmptyState(title = title, body = body, icon = Icons.Filled.LibraryMusic)
 }
