@@ -61,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
 import com.example.ui.components.EmptyState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -399,40 +400,53 @@ private fun YouTubeDownloaderCard(
                     .testTag("downloads_link_input"),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            // A6: at large font sizes side-by-side buttons break words mid-way, so stack them.
+            val stacked = LocalDensity.current.fontScale >= 1.5f
+            val downloadButton: @Composable (Modifier) -> Unit = { m ->
                 Button(
                     onClick = ::submit,
                     enabled = normalized != null && engineStatus.state != EngineState.ERROR,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("downloads_download_button"),
+                    modifier = m.testTag("downloads_download_button"),
                 ) {
                     Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Download audio")
                 }
+            }
+            val browseButton: @Composable (Modifier) -> Unit = { m ->
                 OutlinedButton(
                     onClick = onBrowseYouTube,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("downloads_browse_button"),
+                    modifier = m.testTag("downloads_browse_button"),
                 ) {
                     Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Browse")
                 }
             }
+            if (stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    downloadButton(Modifier.fillMaxWidth())
+                    browseButton(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    downloadButton(Modifier.weight(1f))
+                    browseButton(Modifier.weight(1f))
+                }
+            }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            val tip: @Composable (Modifier) -> Unit = { m ->
                 Text(
                     text = "Tip: tap Share → Sonora in the YouTube app",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
+                    modifier = m,
                 )
+            }
+            val updateButton: @Composable () -> Unit = {
                 TextButton(
                     onClick = onUpdateYtDlp,
                     enabled = engineStatus.state == EngineState.READY,
@@ -441,6 +455,17 @@ private fun YouTubeDownloaderCard(
                     Icon(Icons.Filled.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Update yt-dlp", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            if (stacked) {
+                Column {
+                    tip(Modifier)
+                    updateButton()
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    tip(Modifier.weight(1f))
+                    updateButton()
                 }
             }
         }

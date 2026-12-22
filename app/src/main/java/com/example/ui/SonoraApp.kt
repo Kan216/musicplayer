@@ -54,6 +54,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.HorizontalDivider
 import com.example.ui.components.TrackRowActions
 import com.example.ui.components.LocalTrackRowActions
 import androidx.compose.runtime.CompositionLocalProvider
@@ -341,8 +342,9 @@ fun SonoraApp(viewModel: SonoraViewModel) {
                             )
                         }
                         if (!useRail) {
+                            HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.08f))
                             NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.96f),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
                                 tonalElevation = 0.dp,
                             ) {
                                 SonoraTab.entries.forEach { tab ->
@@ -355,9 +357,10 @@ fun SonoraApp(viewModel: SonoraViewModel) {
                                         },
                                         label = { Text(stringResource(tab.labelRes)) },
                                         colors = NavigationBarItemDefaults.colors(
+                                            // Colour alone marks the selected tab: no pill, calmer bar.
                                             selectedIconColor = MaterialTheme.colorScheme.primary,
                                             selectedTextColor = MaterialTheme.colorScheme.primary,
-                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                            indicatorColor = Color.Transparent,
                                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         ),

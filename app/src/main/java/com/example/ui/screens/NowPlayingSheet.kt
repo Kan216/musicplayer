@@ -49,6 +49,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.blur
+import android.os.Build
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -126,18 +128,15 @@ fun NowPlayingScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        accentColor.copy(alpha = 0.72f),
-                        MaterialTheme.colorScheme.surfaceContainerLow,
-                        MaterialTheme.colorScheme.background,
-                    )
-                )
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .background(MaterialTheme.colorScheme.background),
     ) {
+        NowPlayingBackdrop(artworkKey = song.artworkKey, accent = accentColor)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -209,6 +208,12 @@ fun NowPlayingScreen(
             ) {
                 when (mode) {
                     PlayerOverlayMode.ARTWORK -> {
+                        // Artwork settles back when paused and springs forward on play.
+                        val artScale by animateFloatAsState(
+                            targetValue = if (playbackState.isPlaying) 1f else 0.82f,
+                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 260f),
+                            label = "artwork_scale",
+                        )
                         ArtworkImage(
                             artworkKey = song.artworkKey,
                             contentDescription = "Artwork for ${song.albumTitle}",
@@ -221,8 +226,17 @@ fun NowPlayingScreen(
                                     onPrevious = onPrevious,
                                     maxRotationDegrees = 6f,
                                 )
-                                .shadow(24.dp, SonoraShape.xl)
-                                .clip(SonoraShape.xl),
+                                .graphicsLayer {
+                                    scaleX = artScale
+                                    scaleY = artScale
+                                }
+                                .shadow(
+                                    elevation = 40.dp,
+                                    shape = SonoraShape.lg,
+                                    ambientColor = Color.Black,
+                                    spotColor = Color.Black,
+                                )
+                                .clip(SonoraShape.lg),
                         )
                     }
 
@@ -442,7 +456,7 @@ fun NowPlayingScreen(
                     Text(
                         text = song.artistName,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                        color = Color.White.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -487,9 +501,9 @@ fun NowPlayingScreen(
                 },
                 valueRange = 0f..safeDurationMs.toFloat(),
                 colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.onBackground,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.2f),
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White.copy(alpha = 0.9f),
+                    inactiveTrackColor = Color.White.copy(alpha = 0.22f),
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -545,24 +559,24 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = Icons.Filled.SkipPrevious,
                         contentDescription = stringResource(R.string.cd_previous),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(36.dp),
+                        tint = Color.White,
+                        modifier = Modifier.size(42.dp),
                     )
                 }
                 Surface(
                     onClick = onPlayPause,
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = Color.White,
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(76.dp)
                         .testTag("now_playing_play_pause"),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             contentDescription = if (playbackState.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(38.dp),
+                            tint = Color.Black,
+                            modifier = Modifier.size(40.dp),
                         )
                     }
                 }
@@ -573,8 +587,8 @@ fun NowPlayingScreen(
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
                         contentDescription = stringResource(R.string.cd_next),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(36.dp),
+                        tint = Color.White,
+                        modifier = Modifier.size(42.dp),
                     )
                 }
                 IconButton(
@@ -611,7 +625,7 @@ fun NowPlayingScreen(
                         mode = if (mode == PlayerOverlayMode.LYRICS) PlayerOverlayMode.ARTWORK else PlayerOverlayMode.LYRICS
                     },
                     shape = SonoraShape.pill,
-                    color = if (mode == PlayerOverlayMode.LYRICS) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = 0.08f),
+                    color = if (mode == PlayerOverlayMode.LYRICS) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
                     modifier = Modifier
                         .testTag("now_playing_lyrics_toggle")
                         .semantics { selected = mode == PlayerOverlayMode.LYRICS },
@@ -624,13 +638,13 @@ fun NowPlayingScreen(
                         Icon(
                             Icons.Filled.Lyrics,
                             contentDescription = null,
-                            tint = if (mode == PlayerOverlayMode.LYRICS) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                            tint = Color.White,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = stringResource(R.string.label_lyrics),
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (mode == PlayerOverlayMode.LYRICS) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                            color = Color.White,
                         )
                     }
                 }
@@ -640,7 +654,7 @@ fun NowPlayingScreen(
                         mode = if (mode == PlayerOverlayMode.QUEUE) PlayerOverlayMode.ARTWORK else PlayerOverlayMode.QUEUE
                     },
                     shape = SonoraShape.pill,
-                    color = if (mode == PlayerOverlayMode.QUEUE) MaterialTheme.colorScheme.primaryContainer else Color.White.copy(alpha = 0.08f),
+                    color = if (mode == PlayerOverlayMode.QUEUE) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
                     modifier = Modifier
                         .testTag("now_playing_queue_toggle")
                         .semantics { selected = mode == PlayerOverlayMode.QUEUE },
@@ -653,13 +667,13 @@ fun NowPlayingScreen(
                         Icon(
                             Icons.AutoMirrored.Filled.QueueMusic,
                             contentDescription = null,
-                            tint = if (mode == PlayerOverlayMode.QUEUE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                            tint = Color.White,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = "Queue",
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (mode == PlayerOverlayMode.QUEUE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                            color = Color.White,
                         )
                     }
                 }
@@ -667,4 +681,46 @@ fun NowPlayingScreen(
             Spacer(Modifier.height(8.dp))
         }
     }
+    }
+}
+
+/**
+ * Artwork-led backdrop: the cover, hugely enlarged and blurred, under a dark scrim so the whole
+ * screen takes on the album's colours. Blur needs Android 12+; older versions get an accent gradient.
+ */
+@Composable
+private fun NowPlayingBackdrop(artworkKey: String, accent: Color) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        ArtworkImage(
+            artworkKey = artworkKey,
+            contentDescription = null,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.6f
+                    scaleY = 1.6f
+                    alpha = 0.85f
+                }
+                .blur(90.dp),
+        )
+    } else {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.85f), accent.copy(alpha = 0.35f)))),
+        )
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.Black.copy(alpha = 0.20f),
+                        Color.Black.copy(alpha = 0.45f),
+                        Color.Black.copy(alpha = 0.80f),
+                    ),
+                ),
+            ),
+    )
 }

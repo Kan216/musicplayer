@@ -158,7 +158,7 @@ fun LibraryScreen(
                     Icon(
                         imageVector = Icons.Filled.AudioFile,
                         contentDescription = stringResource(R.string.cd_import_audio),
-                        tint = MaterialTheme.colorScheme.secondary,
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
                 IconButton(
@@ -294,7 +294,7 @@ fun LibraryScreen(
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.label_liked_songs), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.label_liked_songs), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
                             Text(
                                 "${likedSongs.size} favorite tracks",
                                 style = MaterialTheme.typography.bodySmall,

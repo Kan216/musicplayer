@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -64,22 +65,23 @@ fun MiniPlayer(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
             .swipeToSkip(key = song.id, onNext = onNext, onSwipeUp = onExpand)
-            .clip(SonoraShape.md)
+            .shadow(18.dp, SonoraShape.lg, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(SonoraShape.lg)
             .clickable(onClickLabel = stringResource(R.string.cd_open_now_playing), onClick = onExpand)
             .testTag("mini_player"),
-        shape = SonoraShape.md,
-        color = Color.Transparent,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
-        tonalElevation = 6.dp,
+        shape = SonoraShape.lg,
+        // Frosted, near-opaque glass with only a hint of the artwork's colour.
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
+        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.10f)),
     ) {
         Box(
             modifier = Modifier.background(
                 Brush.horizontalGradient(
                     listOf(
-                        accentColor.copy(alpha = 0.55f),
-                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                        accentColor.copy(alpha = 0.22f),
+                        Color.Transparent,
                     )
                 )
             )
@@ -154,14 +156,14 @@ fun MiniPlayer(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.5.dp)
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .height(2.dp)
+                        .background(Color.White.copy(alpha = 0.12f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress)
-                            .height(2.5.dp)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .height(2.dp)
+                            .background(Color.White.copy(alpha = 0.85f))
                     )
                 }
             }
