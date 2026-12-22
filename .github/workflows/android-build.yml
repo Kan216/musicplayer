@@ -72,6 +72,23 @@ jobs:
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
+      - name: Upload UI screenshots and accessibility report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: SONORA-ui-screenshots
+          path: app/build/screenshots/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload unit test reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: SONORA-test-reports
+          path: app/build/reports/tests/
+          retention-days: 7
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
 
