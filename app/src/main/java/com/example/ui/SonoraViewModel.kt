@@ -63,6 +63,11 @@ class SonoraViewModel(
     val preferences: StateFlow<UserPreferences> = preferencesRepository.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPreferences())
 
+    /** True only once stored preferences are loaded and the intro hasn't been dismissed (avoids a flash). */
+    val showIntro: StateFlow<Boolean> = preferencesRepository.preferencesFlow
+        .map { !it.introDismissed }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
 
     private val _searchQuery = MutableStateFlow("")
@@ -233,6 +238,14 @@ class SonoraViewModel(
 
     fun setPreferYouTubeMusic(preferMusic: Boolean) {
         viewModelScope.launch { preferencesRepository.setPreferYouTubeMusic(preferMusic) }
+    }
+
+    fun dismissIntro() {
+        viewModelScope.launch { preferencesRepository.setIntroDismissed() }
+    }
+
+    fun setHighContrast(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setHighContrast(enabled) }
     }
 
     fun recordYouTubeSearch(query: String) {

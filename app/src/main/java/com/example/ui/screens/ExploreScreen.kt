@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -37,7 +39,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +88,7 @@ fun ExploreScreen(
     onTrackMoreClick: (SongEntity) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val genres = remember {
         listOf(
@@ -93,10 +101,16 @@ fun ExploreScreen(
         )
     }
 
-    val filteredLocal = remember(query, songs) {
-        if (query.isBlank()) songs
+    // U9: filter after a short pause in typing instead of on every keystroke; clearing is instant.
+    var debouncedQuery by remember { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (query.isNotBlank()) delay(180)
+        debouncedQuery = query
+    }
+    val filteredLocal = remember(debouncedQuery, songs) {
+        if (debouncedQuery.isBlank()) songs
         else {
-            val q = query.trim().lowercase()
+            val q = debouncedQuery.trim().lowercase()
             songs.filter {
                 it.title.lowercase().contains(q) ||
                     it.artistName.lowercase().contains(q) ||
@@ -107,6 +121,7 @@ fun ExploreScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.FilterChip
@@ -37,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +69,11 @@ enum class LibraryFilter(val label: String) {
     ALBUMS("Albums"),
     ARTISTS("Artists"),
     YOUTUBE("YouTube"),
-    LOCAL("Local"),
+    LOCAL("On device"),
+    ;
+
+    /** U10: "what kind of thing" and "where it came from" are shown as two labelled groups. */
+    val isSourceFilter: Boolean get() = this == YOUTUBE || this == LOCAL
 }
 
 enum class LibrarySort(val label: String) {
@@ -92,9 +100,11 @@ fun LibraryScreen(
     onTrackMoreClick: (SongEntity) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    onOpenSettings: (() -> Unit)? = null,
 ) {
-    var selectedFilter by remember { mutableStateOf(LibraryFilter.ALL) }
-    var sortMode by remember { mutableStateOf(LibrarySort.RECENT) }
+    var selectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
 
     val sortedPlaylists = remember(playlists, sortMode) {
         when (sortMode) {
@@ -116,6 +126,7 @@ fun LibraryScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
@@ -158,6 +169,19 @@ fun LibraryScreen(
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
+                if (onOpenSettings != null) {
+                    // U7: settings were only reachable from Home; offer them where people manage their music too.
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("library_settings_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.cd_settings),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
 
@@ -168,6 +192,23 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(LibraryFilter.entries) { filter ->
+                    if (filter == LibraryFilter.YOUTUBE) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .width(1.dp)
+                                    .height(24.dp)
+                                    .background(MaterialTheme.colorScheme.outline),
+                            )
+                            Text(
+                                text = "From",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
                     FilterChip(
                         selected = selectedFilter == filter,
                         onClick = { selectedFilter = filter },

@@ -16,6 +16,11 @@ on:
         required: false
         default: false
         type: boolean
+      log_screenshots:
+        description: 'Also print base64 JPEG previews of the UI screenshots to the job log'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -71,6 +76,22 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Print accessibility report
+        if: always()
+        run: cat app/build/screenshots/a11y-report.txt 2>/dev/null || echo "No accessibility report produced."
+
+      - name: Print screenshot previews
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.log_screenshots
+        run: |
+          for f in app/build/screenshots/thumbs/*.jpg; do
+            [ -f "$f" ] || continue
+            echo "::group::SCREENSHOT $(basename "$f")"
+            echo "BEGIN_B64 $(basename "$f")"
+            base64 -w 0 "$f"; echo
+            echo "END_B64"
+            echo "::endgroup::"
+          done
 
       - name: Upload UI screenshots and accessibility report
         if: always()

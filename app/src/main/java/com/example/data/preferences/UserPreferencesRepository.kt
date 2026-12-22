@@ -24,6 +24,10 @@ data class UserPreferences(
     val lastPositionMs: Long = 0L,
     val recentYouTubeSearches: List<String> = emptyList(),
     val preferYouTubeMusic: Boolean = false,
+    /** Set once the first-run intro on Home has been dismissed. */
+    val introDismissed: Boolean = false,
+    /** Stronger text, borders and focus colours for low-vision users. */
+    val highContrast: Boolean = false,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -38,6 +42,8 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_POSITION_MS = longPreferencesKey("last_position_ms")
         val RECENT_YT_SEARCHES = stringPreferencesKey("recent_youtube_searches")
         val PREFER_YT_MUSIC = booleanPreferencesKey("prefer_youtube_music")
+        val INTRO_DISMISSED = booleanPreferencesKey("intro_dismissed")
+        val HIGH_CONTRAST = booleanPreferencesKey("high_contrast")
     }
 
     private companion object {
@@ -62,6 +68,8 @@ class UserPreferencesRepository(private val context: Context) {
             lastPositionMs = prefs[Keys.LAST_POSITION_MS] ?: 0L,
             recentYouTubeSearches = parsedHistory,
             preferYouTubeMusic = prefs[Keys.PREFER_YT_MUSIC] ?: false,
+            introDismissed = prefs[Keys.INTRO_DISMISSED] ?: false,
+            highContrast = prefs[Keys.HIGH_CONTRAST] ?: false,
         )
     }
 
@@ -94,6 +102,14 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setPreferYouTubeMusic(preferMusic: Boolean) {
         context.sonoraDataStore.edit { it[Keys.PREFER_YT_MUSIC] = preferMusic }
+    }
+
+    suspend fun setIntroDismissed() {
+        context.sonoraDataStore.edit { it[Keys.INTRO_DISMISSED] = true }
+    }
+
+    suspend fun setHighContrast(enabled: Boolean) {
+        context.sonoraDataStore.edit { it[Keys.HIGH_CONTRAST] = enabled }
     }
 
     suspend fun addRecentYouTubeSearch(query: String) {

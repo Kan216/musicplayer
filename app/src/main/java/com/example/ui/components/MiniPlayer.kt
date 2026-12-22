@@ -65,8 +65,9 @@ fun MiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
+            .swipeToSkip(key = song.id, onNext = onNext, onSwipeUp = onExpand)
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onExpand)
+            .clickable(onClickLabel = stringResource(R.string.cd_open_now_playing), onClick = onExpand)
             .testTag("mini_player"),
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,

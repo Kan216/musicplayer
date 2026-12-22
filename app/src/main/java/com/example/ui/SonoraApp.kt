@@ -54,10 +54,16 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.example.ui.components.TrackRowActions
+import com.example.ui.components.LocalTrackRowActions
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -119,7 +125,13 @@ fun SonoraApp(viewModel: SonoraViewModel) {
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val ytDlpEngine by viewModel.ytDlpEngine.collectAsStateWithLifecycle()
     val pendingTab by viewModel.pendingTab.collectAsStateWithLifecycle()
+    val showIntro by viewModel.showIntro.collectAsStateWithLifecycle()
     val activeDownloadCount = downloads.count { it.status.isActive }
+    val downloadingVideoIds = remember(downloads) {
+        downloads.filter { it.status.isActive }
+            .mapNotNull { MediaLinks.extractYouTubeVideoId(it.url) }
+            .toSet()
+    }
 
     var currentTab by rememberSaveable { mutableStateOf(SonoraTab.HOME) }
     var openPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -134,6 +146,12 @@ fun SonoraApp(viewModel: SonoraViewModel) {
     var youtubeBrowserQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var youtubeBrowserVideoId by rememberSaveable { mutableStateOf<String?>(null) }
     var isYouTubeBrowserOpen by rememberSaveable { mutableStateOf(false) }
+
+    // One scroll position per top-level tab, kept across tab switches and configuration changes.
+    val tabListStates = SonoraTab.entries.associateWith {
+        rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    }
+    val coroutineScope = rememberCoroutineScope()
 
     // Zero-permission Storage Access Framework picker for MP3, FLAC, WAV, M4A, etc.
     val audioPickerLauncher = rememberLauncherForActivityResult(
@@ -188,6 +206,17 @@ fun SonoraApp(viewModel: SonoraViewModel) {
         openPlaylistId = null
         openAlbumId = null
         openArtistId = null
+    }
+
+    /** Re-selecting the visible tab scrolls it back to the top, as in most Android apps. */
+    fun selectTab(tab: SonoraTab) {
+        val onTabRoot = openPlaylistId == null && openAlbumId == null && openArtistId == null
+        if (tab == currentTab && onTabRoot) {
+            coroutineScope.launch { tabListStates.getValue(tab).animateScrollToItem(0) }
+        } else {
+            clearDetailScreens()
+            currentTab = tab
+        }
     }
 
     fun startDownload(input: String, title: String? = null, artist: String? = null, playlistId: String? = null): Boolean {
@@ -258,10 +287,7 @@ fun SonoraApp(viewModel: SonoraViewModel) {
                         val selected = currentTab == tab && openPlaylistId == null && openAlbumId == null && openArtistId == null
                         NavigationRailItem(
                             selected = selected,
-                            onClick = {
-                                clearDetailScreens()
-                                currentTab = tab
-                            },
+                            onClick = { selectTab(tab) },
                             icon = {
                                 TabIcon(tab = tab, selected = selected, activeDownloads = activeDownloadCount)
                             },
@@ -323,10 +349,7 @@ fun SonoraApp(viewModel: SonoraViewModel) {
                                     val selected = currentTab == tab && openPlaylistId == null && openAlbumId == null && openArtistId == null
                                     NavigationBarItem(
                                         selected = selected,
-                                        onClick = {
-                                            clearDetailScreens()
-                                            currentTab = tab
-                                        },
+                                        onClick = { selectTab(tab) },
                                         icon = {
                                             TabIcon(tab = tab, selected = selected, activeDownloads = activeDownloadCount)
                                         },
@@ -361,194 +384,211 @@ fun SonoraApp(viewModel: SonoraViewModel) {
                     val activePlaylistId = openPlaylistId
                     val activeAlbumId = openAlbumId
                     val activeArtistId = openArtistId
-                    when {
-                        activeAlbumId != null -> {
-                            val album = albums.firstOrNull { it.id == activeAlbumId }
-                            if (album != null) {
-                                val albumSongs = songs.filter { it.albumId == album.id }
-                                AlbumDetailScreen(
-                                    album = album,
-                                    songs = albumSongs,
-                                    likedSongIds = likedSongIds,
-                                    playbackState = playbackState,
-                                    onBack = { openAlbumId = null },
-                                    onArtistClick = { artistId ->
-                                        openAlbumId = null
-                                        openArtistId = artistId
-                                    },
-                                    onPlayAll = { shuffle ->
-                                        albumSongs.firstOrNull()?.let { first ->
-                                            handlePlayOrOpenSong(first, albumSongs, shuffle = shuffle)
-                                        }
-                                    },
-                                    onPlaySong = { song -> handlePlayOrOpenSong(song, albumSongs) },
-                                    onLikeToggle = viewModel::toggleLike,
-                                    onTrackMoreClick = { optionsSong = it },
-                                    contentPadding = safePadding,
-                                )
-                            } else {
-                                openAlbumId = null
+                    CompositionLocalProvider(
+                        LocalTrackRowActions provides TrackRowActions(
+                            onDownload = { song ->
+                                ensureNotificationPermission()
+                                viewModel.downloadSong(song)
+                            },
+                            downloadingVideoIds = downloadingVideoIds,
+                        ),
+                    ) {
+                        when {
+                            activeAlbumId != null -> {
+                                val album = albums.firstOrNull { it.id == activeAlbumId }
+                                if (album != null) {
+                                    val albumSongs = songs.filter { it.albumId == album.id }
+                                    AlbumDetailScreen(
+                                        album = album,
+                                        songs = albumSongs,
+                                        likedSongIds = likedSongIds,
+                                        playbackState = playbackState,
+                                        onBack = { openAlbumId = null },
+                                        onArtistClick = { artistId ->
+                                            openAlbumId = null
+                                            openArtistId = artistId
+                                        },
+                                        onPlayAll = { shuffle ->
+                                            albumSongs.firstOrNull()?.let { first ->
+                                                handlePlayOrOpenSong(first, albumSongs, shuffle = shuffle)
+                                            }
+                                        },
+                                        onPlaySong = { song -> handlePlayOrOpenSong(song, albumSongs) },
+                                        onLikeToggle = viewModel::toggleLike,
+                                        onTrackMoreClick = { optionsSong = it },
+                                        contentPadding = safePadding,
+                                    )
+                                } else {
+                                    openAlbumId = null
+                                }
                             }
-                        }
 
-                        activeArtistId != null -> {
-                            val artist = artists.firstOrNull { it.id == activeArtistId }
-                            if (artist != null) {
-                                val artistSongs = songs.filter { it.artistId == artist.id }
-                                val artistAlbums = albums.filter { it.artistId == artist.id }
-                                ArtistDetailScreen(
-                                    artist = artist,
-                                    albums = artistAlbums,
-                                    songs = artistSongs,
-                                    likedSongIds = likedSongIds,
-                                    playbackState = playbackState,
-                                    onBack = { openArtistId = null },
-                                    onAlbumClick = { albumId -> openAlbumId = albumId },
-                                    onPlayAll = { shuffle ->
-                                        artistSongs.firstOrNull()?.let { first ->
-                                            handlePlayOrOpenSong(first, artistSongs, shuffle = shuffle)
-                                        }
-                                    },
-                                    onPlaySong = { song -> handlePlayOrOpenSong(song, artistSongs) },
-                                    onLikeToggle = viewModel::toggleLike,
-                                    onTrackMoreClick = { optionsSong = it },
-                                    contentPadding = safePadding,
-                                )
-                            } else {
-                                openArtistId = null
+                            activeArtistId != null -> {
+                                val artist = artists.firstOrNull { it.id == activeArtistId }
+                                if (artist != null) {
+                                    val artistSongs = songs.filter { it.artistId == artist.id }
+                                    val artistAlbums = albums.filter { it.artistId == artist.id }
+                                    ArtistDetailScreen(
+                                        artist = artist,
+                                        albums = artistAlbums,
+                                        songs = artistSongs,
+                                        likedSongIds = likedSongIds,
+                                        playbackState = playbackState,
+                                        onBack = { openArtistId = null },
+                                        onAlbumClick = { albumId -> openAlbumId = albumId },
+                                        onPlayAll = { shuffle ->
+                                            artistSongs.firstOrNull()?.let { first ->
+                                                handlePlayOrOpenSong(first, artistSongs, shuffle = shuffle)
+                                            }
+                                        },
+                                        onPlaySong = { song -> handlePlayOrOpenSong(song, artistSongs) },
+                                        onLikeToggle = viewModel::toggleLike,
+                                        onTrackMoreClick = { optionsSong = it },
+                                        contentPadding = safePadding,
+                                    )
+                                } else {
+                                    openArtistId = null
+                                }
                             }
-                        }
 
-                        activePlaylistId != null -> {
-                            val playlist by viewModel.observePlaylist(activePlaylistId).collectAsStateWithLifecycle()
-                            val playlistSongs by viewModel.observePlaylistSongs(activePlaylistId).collectAsStateWithLifecycle()
-                            val loadedPlaylist = playlist
-                            if (loadedPlaylist != null) {
-                                PlaylistDetailScreen(
-                                    playlist = loadedPlaylist,
-                                    songs = playlistSongs,
-                                    likedSongIds = likedSongIds,
-                                    playbackState = playbackState,
-                                    onBack = { openPlaylistId = null },
-                                    onPlayAll = { shuffle ->
-                                        playlistSongs.firstOrNull()?.let { first ->
-                                            handlePlayOrOpenSong(first, playlistSongs, shuffle = shuffle)
-                                        }
-                                    },
-                                    onPlaySong = { song -> handlePlayOrOpenSong(song, playlistSongs) },
-                                    onRenameClick = { renamingPlaylistId = loadedPlaylist.id },
-                                    onDeletePlaylist = {
-                                        viewModel.deletePlaylist(loadedPlaylist.id)
-                                        openPlaylistId = null
-                                    },
-                                    onMoveSong = { songId, delta ->
-                                        viewModel.moveSongInPlaylist(loadedPlaylist.id, songId, delta)
-                                    },
-                                    onRemoveSong = { songId ->
-                                        viewModel.removeSongFromPlaylist(loadedPlaylist.id, songId)
-                                    },
-                                    onLikeToggle = viewModel::toggleLike,
-                                    onTrackMoreClick = { optionsSong = it },
-                                    contentPadding = safePadding,
-                                )
+                            activePlaylistId != null -> {
+                                val playlist by viewModel.observePlaylist(activePlaylistId).collectAsStateWithLifecycle()
+                                val playlistSongs by viewModel.observePlaylistSongs(activePlaylistId).collectAsStateWithLifecycle()
+                                val loadedPlaylist = playlist
+                                if (loadedPlaylist != null) {
+                                    PlaylistDetailScreen(
+                                        playlist = loadedPlaylist,
+                                        songs = playlistSongs,
+                                        likedSongIds = likedSongIds,
+                                        playbackState = playbackState,
+                                        onBack = { openPlaylistId = null },
+                                        onPlayAll = { shuffle ->
+                                            playlistSongs.firstOrNull()?.let { first ->
+                                                handlePlayOrOpenSong(first, playlistSongs, shuffle = shuffle)
+                                            }
+                                        },
+                                        onPlaySong = { song -> handlePlayOrOpenSong(song, playlistSongs) },
+                                        onRenameClick = { renamingPlaylistId = loadedPlaylist.id },
+                                        onDeletePlaylist = {
+                                            viewModel.deletePlaylist(loadedPlaylist.id)
+                                            openPlaylistId = null
+                                        },
+                                        onMoveSong = { songId, delta ->
+                                            viewModel.moveSongInPlaylist(loadedPlaylist.id, songId, delta)
+                                        },
+                                        onRemoveSong = { songId ->
+                                            viewModel.removeSongFromPlaylist(loadedPlaylist.id, songId)
+                                        },
+                                        onLikeToggle = viewModel::toggleLike,
+                                        onTrackMoreClick = { optionsSong = it },
+                                        contentPadding = safePadding,
+                                    )
+                                }
                             }
-                        }
 
-                        else -> {
-                            when (currentTab) {
-                                SonoraTab.HOME -> HomeScreen(
-                                    songs = songs,
-                                    recentlyPlayed = recentlyPlayed,
-                                    playlists = playlists,
-                                    likedSongIds = likedSongIds,
-                                    playbackState = playbackState,
-                                    onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
-                                    onTogglePlayPause = {
-                                        ensureNotificationPermission()
-                                        viewModel.togglePlayPause()
-                                    },
-                                    onOpenPlaylist = { openPlaylistId = it },
-                                    onOpenLikedSongs = { currentTab = SonoraTab.LIBRARY },
-                                    onOpenExplore = { currentTab = SonoraTab.EXPLORE },
-                                    onLikeToggle = viewModel::toggleLike,
-                                    onTrackMoreClick = { optionsSong = it },
+                            else -> {
+                                when (currentTab) {
+                                    SonoraTab.HOME -> HomeScreen(
+                                        songs = songs,
+                                        recentlyPlayed = recentlyPlayed,
+                                        playlists = playlists,
+                                        likedSongIds = likedSongIds,
+                                        playbackState = playbackState,
+                                        onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
+                                        onTogglePlayPause = {
+                                            ensureNotificationPermission()
+                                            viewModel.togglePlayPause()
+                                        },
+                                        onOpenPlaylist = { openPlaylistId = it },
+                                        onOpenLikedSongs = { currentTab = SonoraTab.LIBRARY },
+                                        onOpenExplore = { currentTab = SonoraTab.EXPLORE },
+                                        onLikeToggle = viewModel::toggleLike,
+                                        onTrackMoreClick = { optionsSong = it },
+                                        onOpenSettings = { showSettings = true },
+                                        contentPadding = safePadding,
+                                        modifier = contentModifier,
+                                        listState = tabListStates.getValue(SonoraTab.HOME),
+                                    showIntro = showIntro,
+                                    onDismissIntro = viewModel::dismissIntro,
+                                    )
+
+                                    SonoraTab.EXPLORE -> ExploreScreen(
+                                        query = searchQuery,
+                                        recentYouTubeSearches = preferences.recentYouTubeSearches,
+                                        onQueryChange = viewModel::updateSearchQuery,
+                                        onSearchOnYouTube = ::openYouTubeSearch,
+                                        onRemoveRecentSearch = viewModel::removeYouTubeSearch,
+                                        onClearRecentSearches = viewModel::clearYouTubeSearches,
+                                        songs = songs,
+                                        artists = artists,
+                                        likedSongIds = likedSongIds,
+                                        playbackState = playbackState,
+                                        onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
+                                        onArtistClick = { openArtistId = it },
+                                        onLikeToggle = viewModel::toggleLike,
+                                        onTrackMoreClick = { optionsSong = it },
+                                        contentPadding = safePadding,
+                                        modifier = contentModifier,
+                                        listState = tabListStates.getValue(SonoraTab.EXPLORE),
+                                    )
+
+                                    SonoraTab.LIBRARY -> LibraryScreen(
+                                        songs = songs,
+                                        likedSongs = likedSongs,
+                                        likedSongIds = likedSongIds,
+                                        playlists = playlists,
+                                        albums = albums,
+                                        artists = artists,
+                                        playbackState = playbackState,
+                                        onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
+                                        onOpenPlaylist = { openPlaylistId = it },
+                                        onOpenAlbum = { openAlbumId = it },
+                                        onOpenArtist = { openArtistId = it },
+                                        onCreatePlaylistClick = {
+                                            pendingSongForNewPlaylist = null
+                                            showCreatePlaylist = true
+                                        },
+                                        onImportAudioClick = {
+                                            audioPickerLauncher.launch(arrayOf("audio/*"))
+                                        },
+                                        onLikeToggle = viewModel::toggleLike,
+                                        onTrackMoreClick = { optionsSong = it },
+                                        contentPadding = safePadding,
+                                        modifier = contentModifier,
+                                        listState = tabListStates.getValue(SonoraTab.LIBRARY),
                                     onOpenSettings = { showSettings = true },
-                                    contentPadding = safePadding,
-                                    modifier = contentModifier,
-                                )
+                                    )
 
-                                SonoraTab.EXPLORE -> ExploreScreen(
-                                    query = searchQuery,
-                                    recentYouTubeSearches = preferences.recentYouTubeSearches,
-                                    onQueryChange = viewModel::updateSearchQuery,
-                                    onSearchOnYouTube = ::openYouTubeSearch,
-                                    onRemoveRecentSearch = viewModel::removeYouTubeSearch,
-                                    onClearRecentSearches = viewModel::clearYouTubeSearches,
-                                    songs = songs,
-                                    artists = artists,
-                                    likedSongIds = likedSongIds,
-                                    playbackState = playbackState,
-                                    onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
-                                    onArtistClick = { openArtistId = it },
-                                    onLikeToggle = viewModel::toggleLike,
-                                    onTrackMoreClick = { optionsSong = it },
-                                    contentPadding = safePadding,
-                                    modifier = contentModifier,
-                                )
-
-                                SonoraTab.LIBRARY -> LibraryScreen(
-                                    songs = songs,
-                                    likedSongs = likedSongs,
-                                    likedSongIds = likedSongIds,
-                                    playlists = playlists,
-                                    albums = albums,
-                                    artists = artists,
-                                    playbackState = playbackState,
-                                    onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
-                                    onOpenPlaylist = { openPlaylistId = it },
-                                    onOpenAlbum = { openAlbumId = it },
-                                    onOpenArtist = { openArtistId = it },
-                                    onCreatePlaylistClick = {
-                                        pendingSongForNewPlaylist = null
-                                        showCreatePlaylist = true
-                                    },
-                                    onImportAudioClick = {
-                                        audioPickerLauncher.launch(arrayOf("audio/*"))
-                                    },
-                                    onLikeToggle = viewModel::toggleLike,
-                                    onTrackMoreClick = { optionsSong = it },
-                                    contentPadding = safePadding,
-                                    modifier = contentModifier,
-                                )
-
-                                SonoraTab.DOWNLOADS -> DownloadsScreen(
-                                    songs = songs,
-                                    likedSongIds = likedSongIds,
-                                    playbackState = playbackState,
-                                    downloads = downloads,
-                                    engineStatus = ytDlpEngine,
-                                    onDownloadLink = { link -> startDownload(link) },
-                                    onCancelDownload = viewModel::cancelDownload,
-                                    onRetryDownload = viewModel::retryDownload,
-                                    onDismissDownload = viewModel::dismissDownload,
-                                    onClearFinishedDownloads = viewModel::clearFinishedDownloads,
-                                    onPlayDownloaded = { songId ->
-                                        ensureNotificationPermission()
-                                        viewModel.playDownloadedSong(songId)
-                                    },
-                                    onUpdateYtDlp = viewModel::updateYtDlp,
-                                    onBrowseYouTube = { openYouTubeSearch("") },
-                                    onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
-                                    onImportAudioClick = {
-                                        audioPickerLauncher.launch(arrayOf("audio/*"))
-                                    },
-                                    onPrepareAllOfflineClick = viewModel::prepareAllOffline,
-                                    onRemoveOfflineTrack = viewModel::removeOfflineTrack,
-                                    onLikeToggle = viewModel::toggleLike,
-                                    onTrackMoreClick = { optionsSong = it },
-                                    contentPadding = safePadding,
-                                    modifier = contentModifier,
-                                )
+                                    SonoraTab.DOWNLOADS -> DownloadsScreen(
+                                        songs = songs,
+                                        likedSongIds = likedSongIds,
+                                        playbackState = playbackState,
+                                        downloads = downloads,
+                                        engineStatus = ytDlpEngine,
+                                        onDownloadLink = { link -> startDownload(link) },
+                                        onCancelDownload = viewModel::cancelDownload,
+                                        onRetryDownload = viewModel::retryDownload,
+                                        onDismissDownload = viewModel::dismissDownload,
+                                        onClearFinishedDownloads = viewModel::clearFinishedDownloads,
+                                        onPlayDownloaded = { songId ->
+                                            ensureNotificationPermission()
+                                            viewModel.playDownloadedSong(songId)
+                                        },
+                                        onUpdateYtDlp = viewModel::updateYtDlp,
+                                        onBrowseYouTube = { openYouTubeSearch("") },
+                                        onPlaySong = { song, queue -> handlePlayOrOpenSong(song, queue) },
+                                        onImportAudioClick = {
+                                            audioPickerLauncher.launch(arrayOf("audio/*"))
+                                        },
+                                        onPrepareAllOfflineClick = viewModel::prepareAllOffline,
+                                        onRemoveOfflineTrack = viewModel::removeOfflineTrack,
+                                        onLikeToggle = viewModel::toggleLike,
+                                        onTrackMoreClick = { optionsSong = it },
+                                        contentPadding = safePadding,
+                                        modifier = contentModifier,
+                                        listState = tabListStates.getValue(SonoraTab.DOWNLOADS),
+                                    )
+                                }
                             }
                         }
                     }

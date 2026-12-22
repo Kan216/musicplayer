@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -33,6 +35,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,21 +78,30 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    showIntro: Boolean = false,
+    onDismissIntro: () -> Unit = {},
 ) {
-    val greeting = remember {
-        when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-            in 5..11 -> "Good morning"
-            in 12..17 -> "Good afternoon"
-            in 18..22 -> "Good evening"
-            else -> "Late night session"
-        }
+    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val greeting = when (hour) {
+        in 5..11 -> "Good morning"
+        in 12..17 -> "Good afternoon"
+        in 18..22 -> "Good evening"
+        else -> "Late night session"
+    }
+    // The header glow follows the time of day so Home feels different morning vs. night.
+    val timeOfDayTint = when (hour) {
+        in 5..11 -> Color(0xFFB7792B)
+        in 12..17 -> MaterialTheme.colorScheme.primary
+        in 18..22 -> Color(0xFF6A4BB0)
+        else -> Color(0xFF27477A)
     }
     val heroSong = playbackState.currentSong ?: recentlyPlayed.firstOrNull() ?: songs.firstOrNull()
     val heroAccent = heroSong?.let { resolveArtworkAccent(it.artworkKey) } ?: MaterialTheme.colorScheme.primary
     val popularTracks = remember(songs) { songs.sortedByDescending { it.playCount }.take(5) }
-    val recommended = remember(songs) { songs.sortedBy { it.addedAt }.take(6) }
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
@@ -106,7 +119,8 @@ fun HomeScreen(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                heroAccent.copy(alpha = 0.34f),
+                                timeOfDayTint.copy(alpha = 0.30f),
+                                heroAccent.copy(alpha = 0.08f),
                                 Color.Transparent,
                             )
                         )
@@ -122,7 +136,7 @@ fun HomeScreen(
                         Text(
                             text = "SONORA",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.height(2.dp))
@@ -144,6 +158,42 @@ fun HomeScreen(
                             modifier = Modifier.size(24.dp),
                         )
                     }
+                }
+            }
+        }
+
+        // U8: one-time orientation for new users; dismissed state is stored in DataStore.
+        if (showIntro) {
+            item {
+                FirstRunIntroCard(
+                    onDismiss = onDismissIntro,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+        }
+
+        // Featured Continue Listening Hero Card
+        if (heroSong != null) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionHeader(title = stringResource(R.string.section_continue_listening))
+                    ContinueListeningCard(
+                        song = heroSong,
+                        isPlaying = playbackState.isPlaying && playbackState.currentSong?.id == heroSong.id,
+                        progress = if (playbackState.currentSong?.id == heroSong.id && playbackState.durationMs > 0L) {
+                            (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        },
+                        onPlayToggle = {
+                            if (playbackState.currentSong?.id == heroSong.id) {
+                                onTogglePlayPause()
+                            } else {
+                                onPlaySong(heroSong, songs)
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
                 }
             }
         }
@@ -190,32 +240,6 @@ fun HomeScreen(
                             )
                         }
                     }
-                }
-            }
-        }
-
-        // Featured Continue Listening Hero Card
-        if (heroSong != null) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SectionHeader(title = stringResource(R.string.section_continue_listening))
-                    ContinueListeningCard(
-                        song = heroSong,
-                        isPlaying = playbackState.isPlaying && playbackState.currentSong?.id == heroSong.id,
-                        progress = if (playbackState.currentSong?.id == heroSong.id && playbackState.durationMs > 0L) {
-                            (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
-                        } else {
-                            0.26f
-                        },
-                        onPlayToggle = {
-                            if (playbackState.currentSong?.id == heroSong.id) {
-                                onTogglePlayPause()
-                            } else {
-                                onPlaySong(heroSong, songs)
-                            }
-                        },
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
                 }
             }
         }
@@ -268,28 +292,6 @@ fun HomeScreen(
                 }
             }
         }
-
-        // Recommended For You
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionHeader(title = stringResource(R.string.section_recommended))
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(recommended, key = { "rec_${it.id}" }) { song ->
-                        AlbumSquareCard(
-                            title = song.title,
-                            subtitle = "${song.genre} · ${formatDuration(song.durationMs)}",
-                            artworkKey = song.artworkKey,
-                            isOffline = song.isOfflineAvailable,
-                            isCurrent = playbackState.currentSong?.id == song.id,
-                            onClick = { onPlaySong(song, recommended) },
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -301,7 +303,7 @@ private fun QuickAccessLikedTile(
 ) {
     Surface(
         modifier = modifier
-            .height(62.dp)
+            .heightIn(min = 62.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .testTag("quick_access_liked"),
@@ -357,7 +359,7 @@ private fun QuickAccessPlaylistTile(
 ) {
     Surface(
         modifier = modifier
-            .height(62.dp)
+            .heightIn(min = 62.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .testTag("quick_access_${playlist.id}"),
@@ -553,5 +555,52 @@ private fun AlbumSquareCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun FirstRunIntroCard(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth().testTag("first_run_intro"),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Welcome to Sonora",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.a11yHeading(),
+            )
+            listOf(
+                "Tap any track to play it. Tracks marked “Opens in YouTube” play in the YouTube viewer.",
+                "Paste or share a YouTube link to Downloads to keep the audio for offline listening.",
+                "Import your own audio files from Library. Swipe the mini player up to open Now Playing.",
+            ).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        Modifier
+                            .padding(top = 7.dp)
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss, modifier = Modifier.testTag("first_run_intro_dismiss")) {
+                    Text("Got it")
+                }
+            }
+        }
     }
 }

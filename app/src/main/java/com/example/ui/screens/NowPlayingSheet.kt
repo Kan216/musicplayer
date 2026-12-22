@@ -7,7 +7,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +64,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -83,7 +81,9 @@ import com.example.playback.PlaybackUiState
 import com.example.playback.RepeatModeState
 import com.example.ui.components.a11yHeading
 import com.example.ui.components.formatSpokenDuration
+import com.example.data.lyrics.LrcParser
 import com.example.ui.components.ArtworkImage
+import com.example.ui.components.swipeToSkip
 import com.example.ui.components.SourceQualityBadge
 import com.example.ui.components.formatDuration
 import com.example.ui.components.resolveArtworkAccent
@@ -209,36 +209,29 @@ fun NowPlayingScreen(
             ) {
                 when (mode) {
                     PlayerOverlayMode.ARTWORK -> {
-                        var totalDrag = remember { 0f }
                         ArtworkImage(
                             artworkKey = song.artworkKey,
                             contentDescription = "Artwork for ${song.albumTitle}",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(1f)
+                                .swipeToSkip(
+                                    key = song.id,
+                                    onNext = onNext,
+                                    onPrevious = onPrevious,
+                                    maxRotationDegrees = 6f,
+                                )
                                 .shadow(24.dp, RoundedCornerShape(28.dp))
-                                .clip(RoundedCornerShape(28.dp))
-                                .pointerInput(song.id) {
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { totalDrag = 0f },
-                                        onDragEnd = {
-                                            if (totalDrag < -120f) onNext()
-                                            else if (totalDrag > 120f) onPrevious()
-                                            totalDrag = 0f
-                                        },
-                                        onHorizontalDrag = { _, dragAmount ->
-                                            totalDrag += dragAmount
-                                        },
-                                    )
-                                },
+                                .clip(RoundedCornerShape(28.dp)),
                         )
                     }
 
                     PlayerOverlayMode.LYRICS -> {
-                        val hasLyrics = song.lyrics.isNotBlank()
-                        val lines = remember(song.id, song.lyrics) {
+                        val parsed = remember(song.id, song.lyrics) { LrcParser.parse(song.lyrics) }
+                        val hasLyrics = !parsed.isEmpty
+                        val lines = remember(parsed) {
                             if (hasLyrics) {
-                                song.lyrics.lines().filter { it.isNotBlank() }
+                                parsed.lines.map { it.text }
                             } else {
                                 listOf(
                                     "No licensed lyrics available for this track.",
@@ -246,9 +239,8 @@ fun NowPlayingScreen(
                                 )
                             }
                         }
-                        val progressFraction = (displayPositionMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 0.9999f)
-                        val activeIndex = if (hasLyrics && lines.isNotEmpty()) {
-                            (progressFraction * lines.size).toInt().coerceIn(0, lines.lastIndex)
+                        val activeIndex = if (hasLyrics) {
+                            parsed.activeIndex(displayPositionMs.toLong(), safeDurationMs.toLong())
                         } else {
                             -1
                         }
@@ -293,9 +285,8 @@ fun NowPlayingScreen(
                                                 color = MaterialTheme.colorScheme.primaryContainer,
                                             ) {
                                                 Text(
-                                                    // Line timing is estimated from playback progress (no .lrc timestamps yet),
-                                                    // so don't claim the lyrics are synced.
-                                                    text = "Approximate timing",
+                                                    // Only claim "Synced" when the lyrics carry real LRC timestamps.
+                                                    text = if (parsed.isSynced) "Synced" else "Approximate timing",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -321,11 +312,7 @@ fun NowPlayingScreen(
                                         animationSpec = spring(dampingRatio = 0.78f),
                                         label = "lyric_scale_$index",
                                     )
-                                    val lineTimeMs = if (hasLyrics && lines.isNotEmpty()) {
-                                        ((index.toFloat() / lines.size.toFloat()) * safeDurationMs).toLong()
-                                    } else {
-                                        0L
-                                    }
+                                    val lineTimeMs = if (hasLyrics) parsed.seekTimeFor(index, safeDurationMs.toLong()) else 0L
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()

@@ -50,5 +50,7 @@
     <string name="cd_cancel_download">Cancel download</string>
     <string name="cd_retry_download">Retry download</string>
     <string name="cd_dismiss">Dismiss</string>
+    <string name="track_opens_in_youtube">Opens in YouTube</string>
+    <string name="cd_open_now_playing">open now playing</string>
     <string name="share_to_download">Download audio with Sonora</string>
 </resources>

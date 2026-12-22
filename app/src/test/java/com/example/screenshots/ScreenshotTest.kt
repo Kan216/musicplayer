@@ -103,6 +103,8 @@ class ScreenshotTest {
 
     private fun shoot(name: String, content: @Composable () -> Unit) {
         mutableFontScale.floatValue = 1f
+        // Paused clock: infinite animations (equalizer bars, spinners) would otherwise never idle.
+        rule.mainClock.autoAdvance = false
         rule.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, mutableFontScale.floatValue)) {
@@ -113,17 +115,25 @@ class ScreenshotTest {
         }
         for (scale in listOf(1f, 2f)) {
             mutableFontScale.floatValue = scale
+            rule.mainClock.advanceTimeBy(1_500)
             rule.waitForIdle()
             val suffix = if (scale == 1f) "" else "_font${scale.toInt()}x"
             save("$name$suffix", rule.onRoot().captureToImage().asAndroidBitmap())
         }
         mutableFontScale.floatValue = 1f
+        rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
         checkLabels(name)
     }
 
     private fun save(name: String, bitmap: Bitmap) {
         File(outDir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // Small JPEG preview, printed to the CI log on request (artifact downloads aren't always reachable).
+        val thumbs = File(outDir, "thumbs").apply { mkdirs() }
+        val w = 360
+        val h = (bitmap.height * w.toFloat() / bitmap.width).toInt()
+        val small = Bitmap.createScaledBitmap(bitmap, w, h, true)
+        File(thumbs, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 72, it) }
     }
 
     /** Fails when a clickable node has no text or description; logs small touch targets. */

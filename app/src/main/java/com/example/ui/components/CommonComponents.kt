@@ -27,6 +27,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -158,6 +161,14 @@ fun SourceQualityBadge(
     }
 }
 
+/** Row-level actions provided once by the app shell so every track list can offer them. */
+data class TrackRowActions(
+    val onDownload: ((SongEntity) -> Unit)? = null,
+    val downloadingVideoIds: Set<String> = emptySet(),
+)
+
+val LocalTrackRowActions = staticCompositionLocalOf { TrackRowActions() }
+
 @Composable
 fun TrackRowItem(
     song: SongEntity,
@@ -176,6 +187,10 @@ fun TrackRowItem(
     val moreLabel = stringResource(R.string.cd_more_options)
     val clickLabel = if (isYouTube) "open on YouTube" else "play"
     val onRowClick = onClick
+    val rowActions = LocalTrackRowActions.current
+    val onDownload = rowActions.onDownload?.takeIf { isYouTube && !song.remoteVideoId.isNullOrBlank() }
+    val isDownloading = isYouTube && song.remoteVideoId != null && song.remoteVideoId in rowActions.downloadingVideoIds
+    val downloadLabel = stringResource(R.string.cd_download)
     // One TalkBack stop per track: full spoken label, state, and Like / More as custom actions.
     val spokenLabel = buildString {
         rank?.let { append("$it. ") }
@@ -188,6 +203,7 @@ fun TrackRowItem(
         if (isCurrent) add(if (isPlaying) "now playing" else "paused")
         if (isLiked) add("liked")
         when {
+            isDownloading -> add("opens on YouTube, downloading audio")
             isYouTube -> add("opens on YouTube")
             song.isOfflineAvailable -> add("available offline")
         }
@@ -213,10 +229,13 @@ fun TrackRowItem(
                 if (spokenState.isNotEmpty()) stateDescription = spokenState
                 role = Role.Button
                 this.onClick(label = clickLabel) { onRowClick(); true }
-                customActions = listOf(
-                    CustomAccessibilityAction(likeLabel) { onLikeToggle(); true },
-                    CustomAccessibilityAction(moreLabel) { onMoreClick(); true },
-                )
+                customActions = buildList {
+                    if (onDownload != null && !isDownloading) {
+                        add(CustomAccessibilityAction(downloadLabel) { onDownload(song); true })
+                    }
+                    add(CustomAccessibilityAction(likeLabel) { onLikeToggle(); true })
+                    add(CustomAccessibilityAction(moreLabel) { onMoreClick(); true })
+                }
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -304,20 +323,28 @@ fun TrackRowItem(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Text(
-                    text = if (isYouTube && song.durationMs <= 0L) {
-                        "· YouTube"
-                    } else {
-                        "· ${formatDuration(song.durationMs)}"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isYouTube) {
-                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    },
-                    maxLines = 1,
-                )
+                if (isYouTube) {
+                    // U3: say plainly that this row leaves the app instead of playing here.
+                    Icon(
+                        imageVector = Icons.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.track_opens_in_youtube),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        maxLines = 1,
+                    )
+                } else {
+                    Text(
+                        text = "· ${formatDuration(song.durationMs)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -326,7 +353,29 @@ fun TrackRowItem(
             Box(modifier = Modifier.padding(end = 4.dp)) { trailingContent() }
         } else {
             // Reachable for TalkBack via the row's custom actions; hidden here to avoid duplicate stops.
-            IconButton(
+            if (isDownloading) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            } else if (onDownload != null) {
+                IconButton(
+                    onClick = { onDownload(song) },
+                    modifier = Modifier
+                        .testTag("download_track_${song.id}")
+                        .clearAndSetSemantics {},
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Download,
+                        contentDescription = downloadLabel,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            if (onDownload == null) IconButton(
                 onClick = onLikeToggle,
                 modifier = Modifier
                     .testTag("like_track_${song.id}")
