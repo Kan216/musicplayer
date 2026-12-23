@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -401,7 +403,7 @@ private fun YouTubeDownloaderCard(
             )
 
             // A6: at large font sizes side-by-side buttons break words mid-way, so stack them.
-            val stacked = LocalDensity.current.fontScale >= 1.5f
+            val stacked = LocalDensity.current.fontScale >= 1.3f
             val downloadButton: @Composable (Modifier) -> Unit = { m ->
                 Button(
                     onClick = ::submit,
@@ -410,7 +412,7 @@ private fun YouTubeDownloaderCard(
                 ) {
                     Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Download audio")
+                    Text("Download", maxLines = 1)
                 }
             }
             val browseButton: @Composable (Modifier) -> Unit = { m ->
@@ -420,7 +422,7 @@ private fun YouTubeDownloaderCard(
                 ) {
                     Icon(Icons.Filled.TravelExplore, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Browse")
+                    Text("Browse", maxLines = 1)
                 }
             }
             if (stacked) {
@@ -669,6 +671,7 @@ private fun statusText(task: YtDlpDownload): String {
 private fun formatEta(seconds: Long): String =
     if (seconds >= 60) "${seconds / 60}m ${seconds % 60}s" else "${seconds}s"
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StorageCard(
     totalBytes: Long,
@@ -733,10 +736,14 @@ private fun StorageCard(
                 if (remaining > 0f) Spacer(Modifier.weight(remaining))
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                LegendDot(MaterialTheme.colorScheme.primary, "YouTube ${formatFileSize(youTubeBytes)}")
-                LegendDot(MaterialTheme.colorScheme.secondary, "Imported ${formatFileSize(importedBytes)}")
-                LegendDot(MaterialTheme.colorScheme.tertiary, "Bundled ${formatFileSize(sampleBytes)}")
+            // Wraps onto a second line instead of squeezing labels into one-letter columns.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                LegendDot(MaterialTheme.colorScheme.primary, "YouTube ${legendSize(youTubeBytes)}")
+                LegendDot(MaterialTheme.colorScheme.secondary, "Imported ${legendSize(importedBytes)}")
+                LegendDot(MaterialTheme.colorScheme.tertiary, "Bundled ${legendSize(sampleBytes)}")
             }
 
             Row(
@@ -833,6 +840,9 @@ private fun EmptyOfflineState(filter: OfflineFilter) {
         },
     )
 }
+
+/** Storage amounts always read as sizes here ("0 MB"), never as the streaming placeholder. */
+private fun legendSize(bytes: Long): String = if (bytes <= 0L) "0 MB" else formatFileSize(bytes)
 
 @Composable
 private fun LegendDot(color: Color, label: String) {
