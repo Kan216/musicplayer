@@ -35,14 +35,13 @@ object YouTubeAttempts {
      * Stream links are tied to the IP address that requested them, so phones that switch between
      * IPv6 and IPv4 can be refused: pinning IPv4 comes first. The named clients are ones yt-dlp
      * can use without a "PO token", which this app cannot generate; android_vr is a last resort.
+     * Keep this list short: many requests in a row can trigger YouTube's "not a bot" check.
      */
     val FALLBACKS: List<YouTubeAttempt> = listOf(
         DEFAULT,
         YouTubeAttempt(null, forceIpv4 = true),
         YouTubeAttempt("visionos", forceIpv4 = true),
         YouTubeAttempt("tv_downgraded", forceIpv4 = true),
-        YouTubeAttempt("ios_producer", forceIpv4 = true),
-        YouTubeAttempt("tv", forceIpv4 = false),
         YouTubeAttempt("android_vr", forceIpv4 = false),
     )
 

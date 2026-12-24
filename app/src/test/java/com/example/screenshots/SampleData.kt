@@ -81,7 +81,7 @@ object SampleData {
         YtDlpDownload(
             id = "d3", url = "https://youtu.be/ghi", isYouTube = true, title = "Refused upload",
             status = DownloadStatus.FAILED,
-            error = "YouTube refused every download method (403). Tap Details to see why.",
+            error = "YouTube refused the download (403). See Details.",
             errorDetails = "yt-dlp 2026.12.12\n\ndefault:\nERROR: HTTP Error 403: Forbidden",
         ),
     )

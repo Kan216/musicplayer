@@ -436,7 +436,7 @@ class YtDlpDownloadManager(
             errorLine.contains("Private video", ignoreCase = true) -> "This video is private"
             errorLine.contains("Video unavailable", ignoreCase = true) -> "This video is unavailable"
             errorLine.contains("HTTP Error 403") ->
-                "YouTube refused every download method (403). Tap Details to see why."
+                "YouTube refused the download (403). See Details."
             errorLine.contains("Unable to resolve host", ignoreCase = true) ||
                 errorLine.contains("Failed to resolve", ignoreCase = true) -> "No internet connection"
             else -> errorLine.take(180)
