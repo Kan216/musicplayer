@@ -69,7 +69,11 @@ fun MiniPlayer(
             .swipeToSkip(key = song.id, onNext = onNext, onSwipeUp = onExpand)
             .shadow(18.dp, SonoraShape.lg, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(SonoraShape.lg)
-            .clickable(onClickLabel = stringResource(R.string.cd_open_now_playing), onClick = onExpand)
+            .pressClickable(
+                onClick = onExpand,
+                onClickLabel = stringResource(R.string.cd_open_now_playing),
+                pressedScale = 0.98f,
+            )
             .testTag("mini_player"),
         shape = SonoraShape.lg,
         // Frosted, near-opaque glass with only a hint of the artwork's colour.
@@ -122,22 +126,23 @@ fun MiniPlayer(
                         onClick = onLikeToggle,
                         modifier = Modifier.testTag("mini_player_like"),
                     ) {
-                        Icon(
-                            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        AnimatedLikeIcon(
+                            isLiked = isLiked,
                             contentDescription = if (isLiked) stringResource(R.string.cd_unlike) else stringResource(R.string.cd_like),
-                            tint = if (isLiked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(20.dp),
+                            likedTint = MaterialTheme.colorScheme.tertiary,
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            size = 20.dp,
                         )
                     }
                     IconButton(
                         onClick = onPlayPause,
                         modifier = Modifier.testTag("mini_player_play_pause"),
                     ) {
-                        Icon(
-                            imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        AnimatedPlayPauseIcon(
+                            isPlaying = playbackState.isPlaying,
                             contentDescription = if (playbackState.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                             tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(26.dp),
+                            size = 26.dp,
                         )
                     }
                     IconButton(

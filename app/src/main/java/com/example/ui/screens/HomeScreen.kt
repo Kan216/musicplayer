@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.pressClickable
 import com.example.ui.theme.SonoraShape
 import com.example.data.local.PlaylistSummary
 import com.example.data.local.SongEntity
@@ -304,8 +305,7 @@ private fun QuickAccessLikedTile(
     Surface(
         modifier = modifier
             .heightIn(min = 62.dp)
-            .clip(SonoraShape.md)
-            .clickable(onClick = onClick)
+            .pressClickable(onClick = onClick, shape = SonoraShape.md, pressedScale = 0.96f)
             .testTag("quick_access_liked"),
         shape = SonoraShape.md,
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -360,8 +360,7 @@ private fun QuickAccessPlaylistTile(
     Surface(
         modifier = modifier
             .heightIn(min = 62.dp)
-            .clip(SonoraShape.md)
-            .clickable(onClick = onClick)
+            .pressClickable(onClick = onClick, shape = SonoraShape.md, pressedScale = 0.96f)
             .testTag("quick_access_${playlist.id}"),
         shape = SonoraShape.md,
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -404,8 +403,7 @@ private fun ContinueListeningCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(SonoraShape.lg)
-            .clickable(onClick = onPlayToggle)
+            .pressClickable(onClick = onPlayToggle, shape = SonoraShape.lg, pressedScale = 0.96f)
             .testTag("continue_listening_card"),
         shape = SonoraShape.lg,
         color = Color.Transparent,
@@ -509,8 +507,7 @@ private fun AlbumSquareCard(
     Column(
         modifier = Modifier
             .width(148.dp)
-            .clip(SonoraShape.md)
-            .clickable(onClick = onClick),
+            .pressClickable(onClick = onClick, shape = SonoraShape.md, pressedScale = 0.96f),
     ) {
         Box(modifier = Modifier.size(148.dp)) {
             ArtworkImage(

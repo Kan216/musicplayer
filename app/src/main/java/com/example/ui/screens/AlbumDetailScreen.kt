@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.pressClickable
 import com.example.ui.theme.SonoraShape
 import com.example.data.local.AlbumEntity
 import com.example.data.local.SongEntity
@@ -134,8 +135,7 @@ fun AlbumDetailScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
-                        .clip(SonoraShape.pill)
-                        .clickable { onArtistClick(album.artistId) }
+                        .pressClickable(shape = SonoraShape.pill, pressedScale = 0.97f, onClick = { onArtistClick(album.artistId) })
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .testTag("album_detail_artist_link"),
                 )

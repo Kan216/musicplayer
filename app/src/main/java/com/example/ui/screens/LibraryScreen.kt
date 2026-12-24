@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.pressClickable
 import com.example.ui.theme.SonoraShape
 import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
@@ -262,12 +263,11 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .clip(SonoraShape.md)
-                        .clickable {
+                        .pressClickable(shape = SonoraShape.md, pressedScale = 0.97f, onClick = {
                             if (likedSongs.isNotEmpty()) {
                                 selectedFilter = LibraryFilter.LIKED
                             }
-                        },
+                        }),
                     shape = SonoraShape.md,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -313,8 +313,7 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .clip(SonoraShape.md)
-                        .clickable { onOpenPlaylist(pl.id) }
+                        .pressClickable(shape = SonoraShape.md, pressedScale = 0.97f, onClick = { onOpenPlaylist(pl.id) })
                         .padding(8.dp)
                         .testTag("library_playlist_${pl.id}"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -378,8 +377,7 @@ fun LibraryScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
-                            .clip(SonoraShape.md)
-                            .clickable { onOpenAlbum(album.id) }
+                            .pressClickable(shape = SonoraShape.md, pressedScale = 0.97f, onClick = { onOpenAlbum(album.id) })
                             .padding(8.dp)
                             .testTag("library_album_${album.id}"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -412,8 +410,7 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .clip(SonoraShape.md)
-                        .clickable { onOpenArtist(artist.id) }
+                        .pressClickable(shape = SonoraShape.md, pressedScale = 0.97f, onClick = { onOpenArtist(artist.id) })
                         .padding(8.dp)
                         .testTag("library_artist_${artist.id}"),
                     verticalAlignment = Alignment.CenterVertically,

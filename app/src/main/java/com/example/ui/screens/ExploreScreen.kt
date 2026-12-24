@@ -56,6 +56,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.pressClickable
 import com.example.ui.theme.SonoraShape
 import com.example.data.local.ArtistEntity
 import com.example.data.local.SongEntity
@@ -186,10 +187,9 @@ fun ExploreScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .clip(SonoraShape.lg)
-                    .clickable {
+                    .pressClickable(shape = SonoraShape.lg, pressedScale = 0.96f, onClick = {
                         onSearchOnYouTube(trimmed.ifEmpty { "trending music" })
-                    }
+                    })
                     .testTag("explore_youtube_search_card"),
                 shape = SonoraShape.lg,
                 color = Color.Transparent,
@@ -283,11 +283,10 @@ fun ExploreScreen(
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
-                                    .clip(SonoraShape.pill)
-                                    .clickable {
+                                    .pressClickable(shape = SonoraShape.pill, pressedScale = 0.96f, onClick = {
                                         onQueryChange(term)
                                         onSearchOnYouTube(term)
-                                    }
+                                    })
                                     .testTag("recent_search_chip_$term"),
                             ) {
                                 Row(
@@ -366,8 +365,7 @@ fun ExploreScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 74.dp)
-                                            .clip(SonoraShape.md)
-                                            .clickable { onQueryChange(genre.name) },
+                                            .pressClickable(shape = SonoraShape.md, pressedScale = 0.96f, onClick = { onQueryChange(genre.name) }),
                                         shape = SonoraShape.md,
                                         color = Color.Transparent,
                                         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -405,8 +403,7 @@ fun ExploreScreen(
                             Column(
                                 modifier = Modifier
                                     .width(116.dp)
-                                    .clip(SonoraShape.md)
-                                    .clickable { onArtistClick(artist.id) }
+                                    .pressClickable(shape = SonoraShape.md, pressedScale = 0.96f, onClick = { onArtistClick(artist.id) })
                                     .testTag("explore_artist_${artist.id}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {

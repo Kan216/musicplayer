@@ -279,7 +279,7 @@ fun TrackRowItem(
     Row(
         modifier = Modifier
             .weight(1f)
-            .clickable(onClick = onClick)
+            .pressClickable(onClick = onClick, pressedScale = 0.98f)
             .padding(start = 12.dp, top = 8.dp, bottom = 8.dp)
             .clearAndSetSemantics {
                 contentDescription = spokenLabel

@@ -84,6 +84,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.pressClickable
 import com.example.ui.theme.SonoraShape
 import com.example.data.download.DownloadStatus
 import com.example.data.download.EngineState
@@ -212,7 +213,10 @@ fun DownloadsScreen(
                     onRetry = { onRetryDownload(task.id) },
                     onDismiss = { onDismissDownload(task.id) },
                     onPlay = { task.songId?.let(onPlayDownloaded) },
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    // New downloads slide in; dismissed ones fade out and the list closes the gap smoothly.
+                    modifier = Modifier
+                        .animateItem()
+                        .padding(horizontal = 20.dp),
                 )
             }
         }
@@ -259,7 +263,7 @@ fun DownloadsScreen(
             }
         } else {
             items(visibleSongs, key = { "offline_${it.id}" }) { song ->
-                Box(modifier = Modifier.padding(horizontal = 8.dp)) {
+                Box(modifier = Modifier.animateItem().padding(horizontal = 8.dp)) {
                     TrackRowItem(
                         song = song,
                         isCurrent = playbackState.currentSong?.id == song.id,
@@ -782,8 +786,7 @@ private fun ResponsibleUseNotice() {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .clip(SonoraShape.md)
-            .clickable { expanded = !expanded }
+            .pressClickable(shape = SonoraShape.md, pressedScale = 0.97f, onClick = { expanded = !expanded })
             .animateContentSize(),
         shape = SonoraShape.md,
         color = MaterialTheme.colorScheme.surfaceContainerLow,

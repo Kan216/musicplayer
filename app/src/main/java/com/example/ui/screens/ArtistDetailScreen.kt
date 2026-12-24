@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.pressClickable
 import com.example.ui.theme.SonoraShape
 import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
@@ -201,8 +202,7 @@ fun ArtistDetailScreen(
                             Column(
                                 modifier = Modifier
                                     .width(152.dp)
-                                    .clip(SonoraShape.md)
-                                    .clickable { onAlbumClick(album.id) }
+                                    .pressClickable(shape = SonoraShape.md, pressedScale = 0.97f, onClick = { onAlbumClick(album.id) })
                                     .testTag("artist_album_${album.id}"),
                             ) {
                                 ArtworkImage(
