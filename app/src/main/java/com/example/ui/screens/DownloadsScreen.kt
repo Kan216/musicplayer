@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import android.content.ClipboardManager
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import android.content.ClipData
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -626,6 +631,18 @@ private fun DownloadTaskRow(
                     }
                 }
             }
+            if (task.status == DownloadStatus.FAILED && task.errorDetails != null) {
+                var showDetails by rememberSaveable(task.id) { mutableStateOf(false) }
+                TextButton(
+                    onClick = { showDetails = true },
+                    modifier = Modifier
+                        .padding(start = 48.dp)
+                        .testTag("details_${task.id}"),
+                ) { Text(stringResource(R.string.download_details)) }
+                if (showDetails) {
+                    DownloadDetailsDialog(details = task.errorDetails, onDismiss = { showDetails = false })
+                }
+            }
             AnimatedVisibility(visible = task.status.isActive) {
                 Column {
                     Spacer(Modifier.height(10.dp))
@@ -655,6 +672,32 @@ private fun DownloadTaskRow(
     }
 }
 
+/** Shows what yt-dlp reported for every attempt, with a button to copy it for a bug report. */
+@Composable
+private fun DownloadDetailsDialog(details: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(stringResource(R.string.download_details_title), style = MaterialTheme.typography.titleLarge) },
+        text = {
+            SelectionContainer(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(details, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("SONORA download error", details))
+                    onDismiss()
+                },
+            ) { Text(stringResource(R.string.action_copy)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
+    )
+}
+
 private fun statusText(task: YtDlpDownload): String {
     val artist = task.artist?.let { "$it · " }.orEmpty()
     return when (task.status) {
@@ -663,7 +706,8 @@ private fun statusText(task: YtDlpDownload): String {
         DownloadStatus.DOWNLOADING -> {
             val pct = (task.progress.coerceIn(0f, 1f) * 100).toInt()
             val eta = if (task.etaSeconds > 0) " · ${formatEta(task.etaSeconds)} left" else ""
-            "$artist$pct%$eta"
+            if (task.attempt > 1 && task.progress < 0f) "${artist}YouTube refused, trying another way (${task.attempt})…"
+            else "$artist$pct%$eta"
         }
         DownloadStatus.SAVING -> "${artist}Saving to library…"
         DownloadStatus.COMPLETED -> "${artist}Ready offline · tap to play"

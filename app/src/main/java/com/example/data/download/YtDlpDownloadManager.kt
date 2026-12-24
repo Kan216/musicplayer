@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -62,6 +63,10 @@ data class YtDlpDownload(
     val progress: Float = -1f,
     val etaSeconds: Long = -1L,
     val error: String? = null,
+    /** Copyable technical report, set when a download failed inside yt-dlp. */
+    val errorDetails: String? = null,
+    /** 1 for the first try; higher while YouTube refused and another method is being tried. */
+    val attempt: Int = 1,
     val songId: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
 )
@@ -170,7 +175,7 @@ class YtDlpDownloadManager(
     private fun currentVersion(): String? =
         runCatching { YoutubeDL.getInstance().versionName(appContext) ?: YoutubeDL.getInstance().version(appContext) }
             .getOrNull()
-            .let(YouTubeClients::cleanVersion)
+            .let(YouTubeAttempts::cleanVersion)
 
     /**
      * Queues a download. [titleHint]/[artistHint] are used until yt-dlp has fetched real metadata
@@ -259,22 +264,19 @@ class YtDlpDownloadManager(
 
                 // 1. Metadata
                 updateTask(id) { it.copy(status = DownloadStatus.FETCHING_INFO) }
-                // Use the player client that worked last time; fall back to one that needs no JavaScript.
-                val infoClients = if (initial.isYouTube) {
-                    listOf(prefs.getString(KEY_PREFERRED_CLIENT, null), "android_vr").distinct()
-                } else {
-                    listOf(null)
-                }
-                val info = infoClients.firstNotNullOfOrNull { client ->
+                val preferred = YouTubeAttempt.parse(prefs.getString(KEY_PREFERRED_ATTEMPT, null))
+                val infoAttempts = if (initial.isYouTube) YouTubeAttempts.order(preferred).take(2) else listOf(YouTubeAttempts.DEFAULT)
+                val info = infoAttempts.firstNotNullOfOrNull { attempt ->
+                    currentCoroutineContext().ensureActive()
                     try {
-                        val req = YoutubeDLRequest(initial.url).addOption("--no-playlist")
-                        if (client != null) req.addOption("--extractor-args", YouTubeClients.extractorArgs(client))
-                        YoutubeDL.getInstance().getInfo(req)
+                        YoutubeDL.getInstance().getInfo(
+                            YoutubeDLRequest(initial.url).addOption("--no-playlist").also { it.applyAttempt(attempt) }
+                        )
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
                         if (t is YoutubeDL.CanceledException) throw CancellationException("canceled")
-                        Log.w(TAG, "getInfo failed for ${initial.url} (client ${client ?: "default"})", t)
+                        Log.w(TAG, "getInfo failed for ${initial.url} (${attempt.label})", t)
                         null
                     }
                 }
@@ -301,20 +303,16 @@ class YtDlpDownloadManager(
                 }
 
                 // 2. Audio stream. Prefer formats ExoPlayer plays natively so no ffmpeg is needed.
-                // If YouTube refuses one player client (403 etc.), try others that need no JavaScript.
+                // If YouTube refuses (403 etc.), ask again in other ways; see YouTubeAttempts.
                 val stem = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
-                val clients = if (initial.isYouTube) {
-                    YouTubeClients.attemptOrder(prefs.getString(KEY_PREFERRED_CLIENT, null))
-                } else {
-                    listOf(null)
-                }
-                var lastError: String? = null
-                var succeeded = false
-                for ((attempt, client) in clients.withIndex()) {
+                val attempts = if (initial.isYouTube) YouTubeAttempts.order(preferred) else listOf(YouTubeAttempts.DEFAULT)
+                val result = YouTubeAttempts.run(attempts) { index, attempt ->
+                    // Canceling between two attempts has no yt-dlp process to kill, so check here.
+                    currentCoroutineContext().ensureActive()
                     outputDir.listFiles { f -> f.name.startsWith("$stem.") }?.forEach { it.delete() }
-                    if (attempt > 0) {
-                        Log.i(TAG, "Retrying ${initial.url} with player client ${client ?: "default"}")
-                        updateTask(id) { it.copy(status = DownloadStatus.DOWNLOADING, progress = -1f, etaSeconds = -1L) }
+                    if (index > 0) {
+                        Log.i(TAG, "Retrying ${initial.url} with ${attempt.label}")
+                        updateTask(id) { it.copy(progress = -1f, etaSeconds = -1L, attempt = index + 1) }
                     }
                     val request = YoutubeDLRequest(initial.url)
                         .addOption("--no-playlist")
@@ -324,14 +322,11 @@ class YtDlpDownloadManager(
                         .addOption("--no-continue")
                         .addOption("--retries", 3)
                         .addOption("--fragment-retries", 3)
-                        // Smaller ranged requests are less likely to be throttled or refused.
-                        .addOption("--http-chunk-size", "10M")
-                    if (client != null) request.addOption("--extractor-args", YouTubeClients.extractorArgs(client))
-                    // A stale signature cache can also cause 403s; clear it before the first retry.
-                    if (attempt == 1) request.addOption("--rm-cache-dir")
+                    request.applyAttempt(attempt)
                     var lastReported = -1f
                     var lastNotifyAt = 0L
-                    val response = YoutubeDL.getInstance().execute(request, id) { pct, eta, _ ->
+                    // Throws YoutubeDLException when yt-dlp fails.
+                    YoutubeDL.getInstance().execute(request, id) { pct, eta, _ ->
                         val fraction = (pct / 100f).coerceIn(0f, 1f)
                         if (fraction - lastReported >= 0.01f || fraction >= 1f) {
                             lastReported = fraction
@@ -343,19 +338,17 @@ class YtDlpDownloadManager(
                             }
                         }
                     }
-                    if (response.exitCode == 0) {
-                        succeeded = true
-                        if (initial.isYouTube) {
-                            prefs.edit().putString(KEY_PREFERRED_CLIENT, client).apply()
-                        }
-                        break
-                    }
-                    lastError = response.err
-                    if (!initial.isYouTube || !YouTubeClients.isRetryable(response.err)) break
                 }
-                if (!succeeded) {
-                    fail(id, friendlyError(lastError))
-                    return@withPermit
+                when (result) {
+                    is AttemptResult.Success ->
+                        if (initial.isYouTube) prefs.edit().putString(KEY_PREFERRED_ATTEMPT, result.attempt.key).apply()
+                    is AttemptResult.Failure -> {
+                        val report = YouTubeAttempts.report(currentVersion(), result.failures)
+                        Log.w(TAG, "Download failed for ${initial.url}\n$report")
+                        updateTask(id) { it.copy(errorDetails = report) }
+                        fail(id, friendlyError(YouTubeAttempts.mainError(result.failures)))
+                        return@withPermit
+                    }
                 }
 
                 // 3. Register in the library
@@ -399,6 +392,11 @@ class YtDlpDownloadManager(
         }
     }
 
+    private fun YoutubeDLRequest.applyAttempt(attempt: YouTubeAttempt) {
+        if (attempt.client != null) addOption("--extractor-args", "youtube:player_client=${attempt.client}")
+        if (attempt.forceIpv4) addOption("--force-ipv4")
+    }
+
     private fun fail(id: String, message: String) {
         updateTask(id) { it.copy(status = DownloadStatus.FAILED, error = message, progress = -1f) }
         _downloads.value.firstOrNull { it.id == id }?.let(notifier::showFailed)
@@ -438,7 +436,7 @@ class YtDlpDownloadManager(
             errorLine.contains("Private video", ignoreCase = true) -> "This video is private"
             errorLine.contains("Video unavailable", ignoreCase = true) -> "This video is unavailable"
             errorLine.contains("HTTP Error 403") ->
-                "YouTube refused every download method (403). Try again later or tap Update yt-dlp."
+                "YouTube refused every download method (403). Tap Details to see why."
             errorLine.contains("Unable to resolve host", ignoreCase = true) ||
                 errorLine.contains("Failed to resolve", ignoreCase = true) -> "No internet connection"
             else -> errorLine.take(180)
@@ -451,7 +449,7 @@ class YtDlpDownloadManager(
     companion object {
         private const val TAG = "YtDlpDownloads"
         private const val KEY_LAST_UPDATE = "last_update_at"
-        private const val KEY_PREFERRED_CLIENT = "preferred_player_client"
+        private const val KEY_PREFERRED_ATTEMPT = "preferred_attempt"
         private const val AUTO_UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
         private const val MAX_PARALLEL_DOWNLOADS = 2
     }

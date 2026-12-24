@@ -78,6 +78,12 @@ object SampleData {
             id = "d2", url = "https://youtu.be/def", isYouTube = true, title = "Unavailable upload",
             status = DownloadStatus.FAILED, error = "This video is private.",
         ),
+        YtDlpDownload(
+            id = "d3", url = "https://youtu.be/ghi", isYouTube = true, title = "Refused upload",
+            status = DownloadStatus.FAILED,
+            error = "YouTube refused every download method (403). Tap Details to see why.",
+            errorDetails = "yt-dlp 2026.12.12\n\ndefault:\nERROR: HTTP Error 403: Forbidden",
+        ),
     )
 
     val engine = YtDlpEngineStatus(state = EngineState.READY, version = "2026.11.30")
