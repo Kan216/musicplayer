@@ -32,6 +32,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -105,6 +108,10 @@ class YtDlpDownloadManager(
     private val parallelDownloads = Semaphore(MAX_PARALLEL_DOWNLOADS)
     private val jobs = ConcurrentHashMap<String, Job>()
 
+    /** Where youtubedl-android installs yt-dlp. */
+    private val engineFile =
+        File(appContext.noBackupFilesDir, "${YoutubeDL.baseName}/${YoutubeDL.ytdlpDirName}/${YoutubeDL.ytdlpBin}")
+
     private val outputDir: File by lazy {
         val base = appContext.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(appContext.filesDir, "music")
         File(base, "youtube").apply { mkdirs() }
@@ -126,7 +133,7 @@ class YtDlpDownloadManager(
             if (ok) {
                 _engine.value = YtDlpEngineStatus(EngineState.READY, version = currentVersion())
                 val lastUpdate = prefs.getLong(KEY_LAST_UPDATE, 0L)
-                if (System.currentTimeMillis() - lastUpdate > AUTO_UPDATE_INTERVAL_MS) {
+                if (engineIsOutdated() || System.currentTimeMillis() - lastUpdate > AUTO_UPDATE_INTERVAL_MS) {
                     // YouTube changes often; an old yt-dlp is the #1 cause of failed downloads.
                     runUpdate(userInitiated = false)
                 }
@@ -155,6 +162,7 @@ class YtDlpDownloadManager(
         val before = _engine.value
         _engine.value = before.copy(state = EngineState.UPDATING, message = "Updating yt-dlp…")
         try {
+            forgetWrongVersionRecord()
             val status = YoutubeDL.getInstance().updateYoutubeDL(appContext, YoutubeDL.UpdateChannel.STABLE)
             prefs.edit().putLong(KEY_LAST_UPDATE, System.currentTimeMillis()).apply()
             val version = currentVersion()
@@ -167,15 +175,36 @@ class YtDlpDownloadManager(
             }
         } catch (t: Throwable) {
             Log.w(TAG, "yt-dlp update failed", t)
-            _engine.value = before.copy(state = EngineState.READY, message = null)
+            _engine.value = YtDlpEngineStatus(EngineState.READY, version = currentVersion())
             if (userInitiated) _messages.tryEmit(DownloadEvent("Couldn't update yt-dlp: ${t.shortMessage()}"))
         }
     }
 
-    private fun currentVersion(): String? =
-        runCatching { YoutubeDL.getInstance().versionName(appContext) ?: YoutubeDL.getInstance().version(appContext) }
-            .getOrNull()
-            .let(YouTubeAttempts::cleanVersion)
+    /** The version of the yt-dlp file that actually runs, not the one the library remembers. */
+    private fun currentVersion(): String? = YtDlpBinary.readVersion(engineFile) ?: recordedVersion()
+
+    private fun recordedVersion(): String? =
+        runCatching { YoutubeDL.getInstance().version(appContext) }.getOrNull().let(YouTubeAttempts::cleanVersion)
+
+    private fun engineIsOutdated(): Boolean {
+        val installed = YtDlpBinary.readVersion(engineFile)
+        val today = SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date())
+        return YtDlpBinary.isOlderThanRecorded(installed, recordedVersion()) || YtDlpBinary.isOutdated(installed, today)
+    }
+
+    /**
+     * The library skips an update when its recorded version equals the latest release, even if the
+     * file is older (see [YtDlpBinary]). Dropping the wrong record makes it download again.
+     */
+    private fun forgetWrongVersionRecord() {
+        val installed = YtDlpBinary.readVersion(engineFile)
+        if (!YtDlpBinary.isOlderThanRecorded(installed, recordedVersion())) return
+        Log.w(TAG, "yt-dlp file is $installed but ${recordedVersion()} is recorded; reinstalling")
+        appContext.getSharedPreferences(LIBRARY_PREFS, Context.MODE_PRIVATE).edit()
+            .remove("dlpVersion")
+            .remove("dlpVersionName")
+            .commit()
+    }
 
     /**
      * Queues a download. [titleHint]/[artistHint] are used until yt-dlp has fetched real metadata
@@ -260,6 +289,8 @@ class YtDlpDownloadManager(
             }
 
             parallelDownloads.withPermit {
+                // The update at launch may have failed (e.g. offline). An old yt-dlp gets refused, so try again.
+                if (initial.isYouTube && engineIsOutdated()) runUpdate(userInitiated = false)
                 engineMutex.withLock { /* wait for any running update to finish */ }
 
                 // 1. Metadata
@@ -346,7 +377,15 @@ class YtDlpDownloadManager(
                         val report = YouTubeAttempts.report(currentVersion(), result.failures)
                         Log.w(TAG, "Download failed for ${initial.url}\n$report")
                         updateTask(id) { it.copy(errorDetails = report) }
-                        fail(id, friendlyError(YouTubeAttempts.mainError(result.failures)))
+                        val mainError = YouTubeAttempts.mainError(result.failures)
+                        fail(
+                            id,
+                            if (YouTubeAttempts.isRetryable(mainError) && engineIsOutdated()) {
+                                "yt-dlp is out of date and couldn't update. Check your connection and tap Update yt-dlp."
+                            } else {
+                                friendlyError(mainError)
+                            },
+                        )
                         return@withPermit
                     }
                 }
@@ -448,6 +487,8 @@ class YtDlpDownloadManager(
 
     companion object {
         private const val TAG = "YtDlpDownloads"
+        /** Preferences file of youtubedl-android itself. */
+        private const val LIBRARY_PREFS = "youtubedl-android"
         private const val KEY_LAST_UPDATE = "last_update_at"
         private const val KEY_PREFERRED_ATTEMPT = "preferred_attempt"
         private const val AUTO_UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
