@@ -76,8 +76,8 @@ fun MiniPlayer(
             )
             .testTag("mini_player"),
         shape = SonoraShape.lg,
-        // Frosted, near-opaque glass with only a hint of the artwork's colour.
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
+        // Opaque, so list text never shows through, with a hint of the artwork's colour.
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
         border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.10f)),
     ) {
         Box(

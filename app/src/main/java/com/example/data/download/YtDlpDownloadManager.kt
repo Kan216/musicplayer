@@ -1,5 +1,6 @@
 package com.example.data.download
 
+import android.app.Notification
 import android.content.Context
 import android.os.Environment
 import android.util.Log
@@ -15,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +72,8 @@ data class YtDlpDownload(
     val errorDetails: String? = null,
     /** 1 for the first try; higher while YouTube refused and another method is being tried. */
     val attempt: Int = 1,
+    /** The internet dropped out; the download continues by itself when it is back. */
+    val waitingForNetwork: Boolean = false,
     val songId: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
 )
@@ -91,6 +95,7 @@ class YtDlpDownloadManager(
 ) {
     private val appContext = context.applicationContext
     private val notifier = DownloadNotifier(appContext)
+    private val networkGate = NetworkGate(appContext)
     private val prefs = appContext.getSharedPreferences("ytdlp_engine", Context.MODE_PRIVATE)
 
     private val _engine = MutableStateFlow(YtDlpEngineStatus())
@@ -233,7 +238,20 @@ class YtDlpDownloadManager(
         _downloads.update { list -> listOf(task) + list.filterNot { it.id == task.id } }
         warmUp()
         jobs[task.id] = scope.launch(Dispatchers.IO) { runDownload(task) }
+        DownloadService.start(appContext)
         return EnqueueResult.STARTED
+    }
+
+    fun serviceNotification(active: Int): Notification = notifier.service(active)
+
+    /** Shows the download as waiting, then returns once the internet is usable (or after a minute). */
+    private suspend fun waitForNetwork(id: String, retry: Int) {
+        Log.i(TAG, "No internet for $id, waiting (retry $retry)")
+        updateTask(id) { it.copy(waitingForNetwork = true, progress = -1f, etaSeconds = -1L) }
+        _downloads.value.firstOrNull { it.id == id }?.let(notifier::showProgress)
+        delay(NETWORK_RETRY_DELAY_MS * retry)
+        networkGate.await(NETWORK_WAIT_MS)
+        updateTask(id) { it.copy(waitingForNetwork = false) }
     }
 
     fun cancel(id: String) {
@@ -300,13 +318,17 @@ class YtDlpDownloadManager(
                 val info = infoAttempts.firstNotNullOfOrNull { attempt ->
                     currentCoroutineContext().ensureActive()
                     try {
-                        YoutubeDL.getInstance().getInfo(
-                            YoutubeDLRequest(initial.url).addOption("--no-playlist").also { it.applyAttempt(attempt) }
-                        )
+                        NetworkErrors.retrying(MAX_NETWORK_RETRIES, { waitForNetwork(id, it) }) {
+                            YoutubeDL.getInstance().getInfo(
+                                YoutubeDLRequest(initial.url).addOption("--no-playlist").also { it.applyAttempt(attempt) }
+                            )
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
                         if (t is YoutubeDL.CanceledException) throw CancellationException("canceled")
+                        // Still offline after waiting: the download itself can't work either.
+                        if (NetworkErrors.isNetworkError(t.message)) throw t
                         Log.w(TAG, "getInfo failed for ${initial.url} (${attempt.label})", t)
                         null
                     }
@@ -340,32 +362,34 @@ class YtDlpDownloadManager(
                 val result = YouTubeAttempts.run(attempts) { index, attempt ->
                     // Canceling between two attempts has no yt-dlp process to kill, so check here.
                     currentCoroutineContext().ensureActive()
-                    outputDir.listFiles { f -> f.name.startsWith("$stem.") }?.forEach { it.delete() }
                     if (index > 0) {
                         Log.i(TAG, "Retrying ${initial.url} with ${attempt.label}")
                         updateTask(id) { it.copy(progress = -1f, etaSeconds = -1L, attempt = index + 1) }
                     }
-                    val request = YoutubeDLRequest(initial.url)
-                        .addOption("--no-playlist")
-                        .addOption("-f", "bestaudio[ext=m4a]/bestaudio[acodec=opus]/bestaudio/best[height<=480]")
-                        .addOption("-o", "${outputDir.absolutePath}/$stem.%(ext)s")
-                        .addOption("--no-mtime")
-                        .addOption("--no-continue")
-                        .addOption("--retries", 3)
-                        .addOption("--fragment-retries", 3)
-                    request.applyAttempt(attempt)
-                    var lastReported = -1f
-                    var lastNotifyAt = 0L
-                    // Throws YoutubeDLException when yt-dlp fails.
-                    YoutubeDL.getInstance().execute(request, id) { pct, eta, _ ->
-                        val fraction = (pct / 100f).coerceIn(0f, 1f)
-                        if (fraction - lastReported >= 0.01f || fraction >= 1f) {
-                            lastReported = fraction
-                            updateTask(id) { it.copy(progress = fraction, etaSeconds = eta) }
-                            val now = System.currentTimeMillis()
-                            if (now - lastNotifyAt > 750L) {
-                                lastNotifyAt = now
-                                _downloads.value.firstOrNull { it.id == id }?.let(notifier::showProgress)
+                    NetworkErrors.retrying(MAX_NETWORK_RETRIES, { waitForNetwork(id, it) }) {
+                        outputDir.listFiles { f -> f.name.startsWith("$stem.") }?.forEach { it.delete() }
+                        val request = YoutubeDLRequest(initial.url)
+                            .addOption("--no-playlist")
+                            .addOption("-f", "bestaudio[ext=m4a]/bestaudio[acodec=opus]/bestaudio/best[height<=480]")
+                            .addOption("-o", "${outputDir.absolutePath}/$stem.%(ext)s")
+                            .addOption("--no-mtime")
+                            .addOption("--no-continue")
+                            .addOption("--retries", 3)
+                            .addOption("--fragment-retries", 3)
+                        request.applyAttempt(attempt)
+                        var lastReported = -1f
+                        var lastNotifyAt = 0L
+                        // Throws YoutubeDLException when yt-dlp fails.
+                        YoutubeDL.getInstance().execute(request, id) { pct, eta, _ ->
+                            val fraction = (pct / 100f).coerceIn(0f, 1f)
+                            if (fraction - lastReported >= 0.01f || fraction >= 1f) {
+                                lastReported = fraction
+                                updateTask(id) { it.copy(progress = fraction, etaSeconds = eta) }
+                                val now = System.currentTimeMillis()
+                                if (now - lastNotifyAt > 750L) {
+                                    lastNotifyAt = now
+                                    _downloads.value.firstOrNull { it.id == id }?.let(notifier::showProgress)
+                                }
                             }
                         }
                     }
@@ -383,7 +407,7 @@ class YtDlpDownloadManager(
                             if (YouTubeAttempts.isRetryable(mainError) && engineIsOutdated()) {
                                 "yt-dlp is out of date and couldn't update. Check your connection and tap Update yt-dlp."
                             } else {
-                                friendlyError(mainError)
+                                describeError(mainError)
                             },
                         )
                         return@withPermit
@@ -424,7 +448,7 @@ class YtDlpDownloadManager(
             notifier.cancel(id)
         } catch (t: Throwable) {
             Log.e(TAG, "Download failed for ${initial.url}", t)
-            fail(id, friendlyError(t.message))
+            fail(id, describeError(t.message))
         } finally {
             // Only forget our own job: a retry may already have registered a newer one.
             currentCoroutineContext()[Job]?.let { jobs.remove(id, it) }
@@ -437,7 +461,7 @@ class YtDlpDownloadManager(
     }
 
     private fun fail(id: String, message: String) {
-        updateTask(id) { it.copy(status = DownloadStatus.FAILED, error = message, progress = -1f) }
+        updateTask(id) { it.copy(status = DownloadStatus.FAILED, error = message, progress = -1f, waitingForNetwork = false) }
         _downloads.value.firstOrNull { it.id == id }?.let(notifier::showFailed)
         _messages.tryEmit(DownloadEvent("Download failed: $message", retryTaskId = id))
     }
@@ -463,6 +487,15 @@ class YtDlpDownloadManager(
         }.getOrNull()
     }
 
+    private suspend fun describeError(raw: String?): String {
+        if (!NetworkErrors.isNetworkError(raw)) return friendlyError(raw)
+        return when (networkGate.await(1_000L)) {
+            NetworkAccess.BLOCKED -> "Your phone is blocking Sonora's internet, probably to save battery. Turn off power saving and retry."
+            NetworkAccess.OFFLINE -> "No internet connection. Reconnect and retry."
+            NetworkAccess.AVAILABLE -> "Couldn't reach YouTube. Check your connection (or VPN / ad blocker) and retry."
+        }
+    }
+
     private fun friendlyError(raw: String?): String {
         val text = raw.orEmpty()
         val errorLine = text.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("ERROR:") }
@@ -476,9 +509,8 @@ class YtDlpDownloadManager(
             errorLine.contains("Video unavailable", ignoreCase = true) -> "This video is unavailable"
             errorLine.contains("HTTP Error 403") ->
                 "YouTube refused the download (403). See Details."
-            errorLine.contains("Unable to resolve host", ignoreCase = true) ||
-                errorLine.contains("Failed to resolve", ignoreCase = true) -> "No internet connection"
-            else -> errorLine.take(180)
+            // Drop yt-dlp's "[youtube] id:" prefix and Python cause; Details has the full text.
+            else -> errorLine.replace(Regex("^\\[[^]]+] \\S+: "), "").substringBefore(" (caused by").take(120)
         }
     }
 
@@ -493,5 +525,8 @@ class YtDlpDownloadManager(
         private const val KEY_PREFERRED_ATTEMPT = "preferred_attempt"
         private const val AUTO_UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
         private const val MAX_PARALLEL_DOWNLOADS = 2
+        private const val MAX_NETWORK_RETRIES = 3
+        private const val NETWORK_RETRY_DELAY_MS = 2_000L
+        private const val NETWORK_WAIT_MS = 60_000L
     }
 }

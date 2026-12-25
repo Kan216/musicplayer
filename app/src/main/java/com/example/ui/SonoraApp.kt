@@ -48,6 +48,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -55,6 +56,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.example.ui.components.SonoraMotion
+import com.example.ui.theme.SonoraShape
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.material3.HorizontalDivider
@@ -315,7 +317,18 @@ fun SonoraApp(viewModel: SonoraViewModel) {
                     .fillMaxHeight(),
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets.safeDrawing,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
+                snackbarHost = {
+                    SnackbarHost(snackbarHostState) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            shape = SonoraShape.md,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            actionColor = MaterialTheme.colorScheme.primary,
+                            dismissActionContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
                 bottomBar = {
                     Column(
                         modifier = Modifier
@@ -347,7 +360,7 @@ fun SonoraApp(viewModel: SonoraViewModel) {
                         if (!useRail) {
                             HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.08f))
                             NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                                 tonalElevation = 0.dp,
                             ) {
                                 SonoraTab.entries.forEach { tab ->

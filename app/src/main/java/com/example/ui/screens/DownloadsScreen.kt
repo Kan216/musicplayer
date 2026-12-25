@@ -700,6 +700,7 @@ private fun DownloadDetailsDialog(details: String, onDismiss: () -> Unit) {
 
 private fun statusText(task: YtDlpDownload): String {
     val artist = task.artist?.let { "$it · " }.orEmpty()
+    if (task.waitingForNetwork && task.status.isActive) return "${artist}Waiting for internet…"
     return when (task.status) {
         DownloadStatus.QUEUED -> "${artist}Waiting to start…"
         DownloadStatus.FETCHING_INFO -> "${artist}Reading video info…"

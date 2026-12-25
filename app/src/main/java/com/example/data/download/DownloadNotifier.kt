@@ -2,6 +2,7 @@ package com.example.data.download
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -33,9 +34,21 @@ class DownloadNotifier(private val context: Context) {
         }
     }
 
+    /** Shown by [DownloadService] while anything is downloading. */
+    fun service(active: Int): Notification =
+        NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(context.resources.getQuantityString(R.plurals.downloading_tracks, active, active))
+            .setContentIntent(openDownloads())
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+
     fun showProgress(task: YtDlpDownload) {
         val indeterminate = task.progress < 0f || task.status != DownloadStatus.DOWNLOADING
-        val text = when (task.status) {
+        val text = if (task.waitingForNetwork) "Waiting for internet…" else when (task.status) {
             DownloadStatus.QUEUED -> "Waiting…"
             DownloadStatus.FETCHING_INFO -> "Reading video info…"
             DownloadStatus.SAVING -> "Saving to library…"
@@ -81,27 +94,29 @@ class DownloadNotifier(private val context: Context) {
         manager.cancel(TAG, id.hashCode())
     }
 
-    private fun base(task: YtDlpDownload): NotificationCompat.Builder {
+    private fun openDownloads(): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             action = MainActivity.ACTION_OPEN_DOWNLOADS
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val pending = PendingIntent.getActivity(
+        return PendingIntent.getActivity(
             context,
             1,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(context, CHANNEL_ID)
-            .setContentTitle(task.title)
-            .setSubText(task.artist)
-            .setContentIntent(pending)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
     }
 
+    private fun base(task: YtDlpDownload): NotificationCompat.Builder =
+        NotificationCompat.Builder(context, CHANNEL_ID)
+            .setContentTitle(task.title)
+            .setSubText(task.artist)
+            .setContentIntent(openDownloads())
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+
     @SuppressLint("MissingPermission") // checked just below
-    private fun notify(id: String, notification: android.app.Notification) {
+    private fun notify(id: String, notification: Notification) {
         val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED

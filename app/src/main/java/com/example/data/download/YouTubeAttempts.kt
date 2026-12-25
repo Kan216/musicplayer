@@ -69,6 +69,7 @@ object YouTubeAttempts {
                 // The first error decides whether trying differently can help at all. Later ones
                 // don't stop the search: one client lacking a format says nothing about the next.
                 if (index == 0 && !isRetryable(error)) break
+                if (NetworkErrors.isNetworkError(error)) break
             }
         }
         return AttemptResult.Failure(failures)
