@@ -4,6 +4,11 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.download.EnqueueResult
+import com.example.data.download.MediaLinks
+import com.example.data.download.YtDlpDownload
+import com.example.data.download.YtDlpDownloadManager
+import com.example.data.download.YtDlpEngineStatus
 import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.PlaylistEntity
@@ -30,6 +35,7 @@ class SonoraViewModel(
     private val repository: MusicRepository,
     private val playbackController: PlaybackController,
     private val preferencesRepository: UserPreferencesRepository,
+    private val downloadManager: YtDlpDownloadManager,
 ) : ViewModel() {
 
     val songs: StateFlow<List<SongEntity>> = repository.allSongs
@@ -57,16 +63,46 @@ class SonoraViewModel(
     val preferences: StateFlow<UserPreferences> = preferencesRepository.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserPreferences())
 
+    /** True only once stored preferences are loaded and the intro hasn't been dismissed (avoids a flash). */
+    val showIntro: StateFlow<Boolean> = preferencesRepository.preferencesFlow
+        .map { !it.introDismissed }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    private val _events = MutableSharedFlow<String>()
-    val events: SharedFlow<String> = _events.asSharedFlow()
+    val downloads: StateFlow<List<YtDlpDownload>> = downloadManager.downloads
+    val ytDlpEngine: StateFlow<YtDlpEngineStatus> = downloadManager.engine
+
+    /** One-shot request from outside the UI tree (share intent, notification) to switch tabs. */
+    private val _pendingTab = MutableStateFlow<SonoraTab?>(null)
+    val pendingTab: StateFlow<SonoraTab?> = _pendingTab.asStateFlow()
+
+    private val _events = MutableSharedFlow<UiMessage>()
+    val events: SharedFlow<UiMessage> = _events.asSharedFlow()
 
     init {
         playbackController.connect()
+        downloadManager.warmUp()
+        viewModelScope.launch {
+            downloadManager.messages.collect { event ->
+                val retryId = event.retryTaskId
+                _events.emit(
+                    if (retryId != null) {
+                        UiMessage(
+                            text = event.message,
+                            isError = true,
+                            actionLabel = "Retry",
+                            onAction = { downloadManager.retry(retryId) },
+                        )
+                    } else {
+                        UiMessage(event.message)
+                    }
+                )
+            }
+        }
         viewModelScope.launch {
             repository.ensureSeeded()
             val persistedQueue = repository.loadPersistedQueue()
@@ -204,6 +240,14 @@ class SonoraViewModel(
         viewModelScope.launch { preferencesRepository.setPreferYouTubeMusic(preferMusic) }
     }
 
+    fun dismissIntro() {
+        viewModelScope.launch { preferencesRepository.setIntroDismissed() }
+    }
+
+    fun setHighContrast(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setHighContrast(enabled) }
+    }
+
     fun recordYouTubeSearch(query: String) {
         viewModelScope.launch { preferencesRepository.addRecentYouTubeSearch(query) }
     }
@@ -232,18 +276,87 @@ class SonoraViewModel(
         }
     }
 
-    private fun emitMessage(message: String) {
-        viewModelScope.launch { _events.emit(message) }
+    // ---- yt-dlp downloads ----
+
+    /** Starts a download. Returns false (and shows why) when the link can't be used. */
+    fun downloadAudio(
+        input: String,
+        titleHint: String? = null,
+        artistHint: String? = null,
+        playlistId: String? = null,
+    ): Boolean {
+        return when (downloadManager.enqueue(input, titleHint, artistHint, playlistId)) {
+            EnqueueResult.STARTED -> {
+                emitMessage("Downloading audio…")
+                true
+            }
+            EnqueueResult.ALREADY_ACTIVE -> {
+                emitMessage("That track is already downloading")
+                true
+            }
+            EnqueueResult.INVALID_LINK -> {
+                emitMessage("That isn't a link Sonora can download. Paste a youtube.com or youtu.be link.", isError = true)
+                false
+            }
+        }
+    }
+
+    fun downloadSong(song: SongEntity) {
+        val videoId = song.remoteVideoId ?: return
+        downloadAudio(MediaLinks.canonicalYouTubeUrl(videoId), song.title, song.artistName)
+    }
+
+    fun downloadSharedText(text: String, subject: String?) {
+        _pendingTab.value = SonoraTab.DOWNLOADS
+        val title = subject?.removeSuffix(" - YouTube")?.takeIf { it.isNotBlank() && !it.startsWith("http") }
+        downloadAudio(text, titleHint = title)
+    }
+
+    fun openDownloadsTab() {
+        _pendingTab.value = SonoraTab.DOWNLOADS
+    }
+
+    fun consumePendingTab() {
+        _pendingTab.value = null
+    }
+
+    fun cancelDownload(id: String) = downloadManager.cancel(id)
+    fun retryDownload(id: String) = downloadManager.retry(id)
+    fun dismissDownload(id: String) = downloadManager.dismiss(id)
+    fun clearFinishedDownloads() = downloadManager.clearFinished()
+    fun updateYtDlp() = downloadManager.updateEngine()
+
+    fun playDownloadedSong(songId: String) {
+        viewModelScope.launch {
+            val song = repository.getSong(songId) ?: return@launch
+            playbackController.playSong(song, listOf(song), false)
+        }
+    }
+
+    private fun emitMessage(message: String, isError: Boolean = false) {
+        viewModelScope.launch { _events.emit(UiMessage(message, isError = isError)) }
     }
 
     class Factory(
         private val repository: MusicRepository,
         private val playbackController: PlaybackController,
         private val preferencesRepository: UserPreferencesRepository,
+        private val downloadManager: YtDlpDownloadManager,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SonoraViewModel(repository, playbackController, preferencesRepository) as T
+            return SonoraViewModel(repository, playbackController, preferencesRepository, downloadManager) as T
         }
     }
 }
+
+/**
+ * A snackbar message. Errors and messages with an action stay on screen longer (WCAG 2.2.1),
+ * and failed downloads offer a Retry action.
+ */
+data class UiMessage(
+    val text: String,
+    val isError: Boolean = false,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null,
+)

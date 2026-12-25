@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -34,6 +35,13 @@ interface SonoraDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSong(song: SongEntity)
+
+    /**
+     * Insert-or-update without the delete step of REPLACE, so playlist / like rows that
+     * reference the song through CASCADE foreign keys survive.
+     */
+    @Upsert
+    suspend fun upsertSongKeepingRelations(song: SongEntity)
 
     @Query("UPDATE songs SET localUri = :localUri, fileSizeBytes = :fileSizeBytes, isOfflineAvailable = :offline WHERE id = :songId")
     suspend fun updateSongLocalFile(songId: String, localUri: String?, fileSizeBytes: Long, offline: Boolean)

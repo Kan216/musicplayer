@@ -1,12 +1,10 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 
 private val SonoraDarkColorScheme = darkColorScheme(
     primary = SonoraEmerald,
@@ -34,22 +32,37 @@ private val SonoraDarkColorScheme = darkColorScheme(
     surfaceContainerHighest = SonoraSurfaceHighest,
     outline = SonoraOutline,
     outlineVariant = SonoraOutlineSubtle,
+    // Distinct from the coral "liked" accent so failures and destructive actions read as errors.
+    error = SonoraError,
+    onError = Color(0xFF2B0A0A),
+    errorContainer = SonoraErrorContainer,
+    onErrorContainer = SonoraError,
+)
+
+/** Settings → "Higher contrast": brighter secondary text, visible card borders, stronger outlines. */
+private val SonoraHighContrastColorScheme = SonoraDarkColorScheme.copy(
+    onSurfaceVariant = SonoraTextSecondaryHighContrast,
+    outline = SonoraOutlineHighContrast,
+    outlineVariant = SonoraOutlineSubtleHighContrast,
+    background = Color(0xFF000000),
+    surfaceContainerLowest = Color(0xFF05060A),
 )
 
 private val SonoraShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = SonoraShape.xs,
+    small = SonoraShape.sm,
+    medium = SonoraShape.md,
+    large = SonoraShape.lg,
+    extraLarge = SonoraShape.xl,
 )
 
 @Composable
 fun SonoraTheme(
+    highContrast: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
-        colorScheme = SonoraDarkColorScheme,
+        colorScheme = if (highContrast) SonoraHighContrastColorScheme else SonoraDarkColorScheme,
         typography = SonoraTypography,
         shapes = SonoraShapes,
         content = content,

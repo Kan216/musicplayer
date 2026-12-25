@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
@@ -44,10 +43,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.pressClickable
+import com.example.ui.theme.SonoraShape
 import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.a11yHeading
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TrackRowItem
@@ -109,6 +111,7 @@ fun ArtistDetailScreen(
                 }
                 ArtworkImage(
                     artworkKey = artist.artworkKey,
+                    contentDescription = null,
                     modifier = Modifier
                         .size(164.dp)
                         .shadow(20.dp, CircleShape)
@@ -119,6 +122,7 @@ fun ArtistDetailScreen(
                     text = artist.name,
                     style = MaterialTheme.typography.displaySmall,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.a11yHeading(),
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -198,15 +202,15 @@ fun ArtistDetailScreen(
                             Column(
                                 modifier = Modifier
                                     .width(152.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { onAlbumClick(album.id) }
+                                    .pressClickable(shape = SonoraShape.md, pressedScale = 0.97f, onClick = { onAlbumClick(album.id) })
                                     .testTag("artist_album_${album.id}"),
                             ) {
                                 ArtworkImage(
                                     artworkKey = album.artworkKey,
+                                    contentDescription = null,
                                     modifier = Modifier
                                         .size(152.dp)
-                                        .clip(RoundedCornerShape(14.dp)),
+                                        .clip(SonoraShape.md),
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(

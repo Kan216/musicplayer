@@ -12,14 +12,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -37,7 +39,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,9 +56,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.pressClickable
+import com.example.ui.theme.SonoraShape
 import com.example.data.local.ArtistEntity
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.a11yHeading
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TrackRowItem
@@ -80,6 +90,7 @@ fun ExploreScreen(
     onTrackMoreClick: (SongEntity) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val genres = remember {
         listOf(
@@ -92,10 +103,16 @@ fun ExploreScreen(
         )
     }
 
-    val filteredLocal = remember(query, songs) {
-        if (query.isBlank()) songs
+    // U9: filter after a short pause in typing instead of on every keystroke; clearing is instant.
+    var debouncedQuery by remember { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (query.isNotBlank()) delay(180)
+        debouncedQuery = query
+    }
+    val filteredLocal = remember(debouncedQuery, songs) {
+        if (debouncedQuery.isBlank()) songs
         else {
-            val q = query.trim().lowercase()
+            val q = debouncedQuery.trim().lowercase()
             songs.filter {
                 it.title.lowercase().contains(q) ||
                     it.artistName.lowercase().contains(q) ||
@@ -106,6 +123,7 @@ fun ExploreScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
@@ -121,8 +139,9 @@ fun ExploreScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "Explore",
+                    text = stringResource(R.string.title_explore),
                     style = MaterialTheme.typography.displaySmall,
+                    modifier = Modifier.a11yHeading(),
                 )
                 OutlinedTextField(
                     value = query,
@@ -141,7 +160,7 @@ fun ExploreScreen(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = SonoraShape.md,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(
                         onSearch = {
@@ -152,7 +171,7 @@ fun ExploreScreen(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.08f),
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -168,12 +187,11 @@ fun ExploreScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable {
+                    .pressClickable(shape = SonoraShape.lg, pressedScale = 0.96f, onClick = {
                         onSearchOnYouTube(trimmed.ifEmpty { "trending music" })
-                    }
+                    })
                     .testTag("explore_youtube_search_card"),
-                shape = RoundedCornerShape(20.dp),
+                shape = SonoraShape.lg,
                 color = Color.Transparent,
                 border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)),
             ) {
@@ -195,7 +213,7 @@ fun ExploreScreen(
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(SonoraShape.md)
                             .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -227,7 +245,7 @@ fun ExploreScreen(
                     }
                     Button(
                         onClick = { onSearchOnYouTube(trimmed.ifEmpty { "trending music" }) },
-                        shape = RoundedCornerShape(50),
+                        shape = SonoraShape.pill,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.tertiary,
                             contentColor = MaterialTheme.colorScheme.onTertiary,
@@ -261,15 +279,14 @@ fun ExploreScreen(
                     ) {
                         items(recentYouTubeSearches, key = { "recent_$it" }) { term ->
                             Surface(
-                                shape = RoundedCornerShape(50),
+                                shape = SonoraShape.pill,
                                 color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable {
+                                    .pressClickable(shape = SonoraShape.pill, pressedScale = 0.96f, onClick = {
                                         onQueryChange(term)
                                         onSearchOnYouTube(term)
-                                    }
+                                    })
                                     .testTag("recent_search_chip_$term"),
                             ) {
                                 Row(
@@ -347,12 +364,11 @@ fun ExploreScreen(
                                     Surface(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(74.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .clickable { onQueryChange(genre.name) },
-                                        shape = RoundedCornerShape(16.dp),
+                                            .heightIn(min = 74.dp)
+                                            .pressClickable(shape = SonoraShape.md, pressedScale = 0.96f, onClick = { onQueryChange(genre.name) }),
+                                        shape = SonoraShape.md,
                                         color = Color.Transparent,
-                                        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+                                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -387,13 +403,13 @@ fun ExploreScreen(
                             Column(
                                 modifier = Modifier
                                     .width(116.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { onArtistClick(artist.id) }
+                                    .pressClickable(shape = SonoraShape.md, pressedScale = 0.96f, onClick = { onArtistClick(artist.id) })
                                     .testTag("explore_artist_${artist.id}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 ArtworkImage(
                                     artworkKey = artist.artworkKey,
+                                    contentDescription = null,
                                     modifier = Modifier
                                         .size(104.dp)
                                         .clip(CircleShape),

@@ -9,6 +9,16 @@ object AudioSourceType {
     const val SAMPLE = "SAMPLE"
     const val LOCAL_IMPORT = "LOCAL_IMPORT"
     const val YOUTUBE_DISCOVERY = "YOUTUBE_DISCOVERY"
+
+    /** Audio pulled from YouTube with yt-dlp and stored on the device. */
+    const val YOUTUBE_DOWNLOAD = "YOUTUBE_DOWNLOAD"
+
+    /** True when [sourceType] has a playable file on the device that the user brought in. */
+    fun isUserFile(sourceType: String): Boolean =
+        sourceType == LOCAL_IMPORT || sourceType == YOUTUBE_DOWNLOAD
+
+    fun isYouTube(sourceType: String): Boolean =
+        sourceType == YOUTUBE_DISCOVERY || sourceType == YOUTUBE_DOWNLOAD
 }
 
 @Entity(tableName = "artists")

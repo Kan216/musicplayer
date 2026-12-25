@@ -40,10 +40,10 @@ fun resolveArtworkAccent(artworkKey: String): Color {
 @Composable
 fun ArtworkImage(
     artworkKey: String,
-    contentDescription: String = stringResource(R.string.cd_album_art),
+    contentDescription: String? = stringResource(R.string.cd_album_art),
     modifier: Modifier = Modifier,
 ) {
-    if (artworkKey.startsWith("http://") || artworkKey.startsWith("https://")) {
+    if (artworkKey.startsWith("http://") || artworkKey.startsWith("https://") || artworkKey.startsWith("file:")) {
         Box(
             modifier = modifier.background(
                 Brush.linearGradient(
@@ -58,6 +58,8 @@ fun ArtworkImage(
                 model = artworkKey,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
+                // Fall back to bundled art if a cover is missing or offline.
+                error = painterResource(R.drawable.img_album_midnight),
                 modifier = Modifier.fillMaxSize(),
             )
         }

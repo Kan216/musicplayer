@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
@@ -31,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.SonoraShape
 import com.example.playback.PlaybackUiState
 
 @Composable
@@ -64,21 +65,27 @@ fun MiniPlayer(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onExpand)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .swipeToSkip(key = song.id, onNext = onNext, onSwipeUp = onExpand)
+            .shadow(18.dp, SonoraShape.lg, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(SonoraShape.lg)
+            .pressClickable(
+                onClick = onExpand,
+                onClickLabel = stringResource(R.string.cd_open_now_playing),
+                pressedScale = 0.98f,
+            )
             .testTag("mini_player"),
-        shape = RoundedCornerShape(16.dp),
-        color = Color.Transparent,
-        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.12f)),
-        tonalElevation = 6.dp,
+        shape = SonoraShape.lg,
+        // Opaque, so list text never shows through, with a hint of the artwork's colour.
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.10f)),
     ) {
         Box(
             modifier = Modifier.background(
                 Brush.horizontalGradient(
                     listOf(
-                        accentColor.copy(alpha = 0.55f),
-                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                        accentColor.copy(alpha = 0.22f),
+                        Color.Transparent,
                     )
                 )
             )
@@ -93,9 +100,10 @@ fun MiniPlayer(
                 ) {
                     ArtworkImage(
                         artworkKey = song.artworkKey,
+                        contentDescription = null,
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(10.dp)),
+                            .clip(SonoraShape.sm),
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -118,22 +126,23 @@ fun MiniPlayer(
                         onClick = onLikeToggle,
                         modifier = Modifier.testTag("mini_player_like"),
                     ) {
-                        Icon(
-                            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        AnimatedLikeIcon(
+                            isLiked = isLiked,
                             contentDescription = if (isLiked) stringResource(R.string.cd_unlike) else stringResource(R.string.cd_like),
-                            tint = if (isLiked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(20.dp),
+                            likedTint = MaterialTheme.colorScheme.tertiary,
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            size = 20.dp,
                         )
                     }
                     IconButton(
                         onClick = onPlayPause,
                         modifier = Modifier.testTag("mini_player_play_pause"),
                     ) {
-                        Icon(
-                            imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        AnimatedPlayPauseIcon(
+                            isPlaying = playbackState.isPlaying,
                             contentDescription = if (playbackState.isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                             tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(26.dp),
+                            size = 26.dp,
                         )
                     }
                     IconButton(
@@ -152,14 +161,14 @@ fun MiniPlayer(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.5.dp)
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .height(2.dp)
+                        .background(Color.White.copy(alpha = 0.12f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress)
-                            .height(2.5.dp)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .height(2.dp)
+                            .background(Color.White.copy(alpha = 0.85f))
                     )
                 }
             }

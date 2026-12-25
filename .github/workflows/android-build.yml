@@ -16,9 +16,17 @@ on:
         required: false
         default: false
         type: boolean
+      log_screenshots:
+        description: 'Also print base64 JPEG previews of the UI screenshots to the job log'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   build-debug:
@@ -26,22 +34,89 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
+      # The default package list of setup-android@v3 includes the long-removed
+      # `tools` package, which makes sdkmanager exit with code 1. Request only
+      # what we need; AGP downloads the compile SDK / build-tools on demand.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
 
       - name: Setup Gradle cache
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Ensure Gradle wrapper is executable
         run: chmod +x ./gradlew
+
+      # app/build.gradle.kts signs debug builds with ./debug.keystore (kept out of git).
+      # Create a standard Android debug keystore when it is missing; the cache keeps the same
+      # key across runs so newer debug APKs install over older ones.
+      - name: Restore debug keystore
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: sonora-debug-keystore-v1
+
+      - name: Create debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Check design tokens
+        run: |
+          # Corner radii come from ui/theme/Tokens.kt (SonoraShape); see docs/UX_IMPROVEMENT_PLAN.md Phase 3.
+          if grep -rnE 'RoundedCornerShape\([0-9.]+\.dp\)' app/src/main/java --include=*.kt | grep -v '/ui/theme/'; then
+            echo "::error::Use SonoraShape tokens instead of raw RoundedCornerShape(<n>.dp)."
+            exit 1
+          fi
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Print accessibility report
+        if: always()
+        run: cat app/build/screenshots/a11y-report.txt 2>/dev/null || echo "No accessibility report produced."
+
+      - name: Print screenshot previews
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.log_screenshots
+        run: |
+          for f in app/build/screenshots/thumbs/*.jpg; do
+            [ -f "$f" ] || continue
+            echo "::group::SCREENSHOT $(basename "$f")"
+            echo "BEGIN_B64 $(basename "$f")"
+            base64 -w 0 "$f"; echo
+            echo "END_B64"
+            echo "::endgroup::"
+          done
+
+      - name: Upload UI screenshots and accessibility report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: SONORA-ui-screenshots
+          path: app/build/screenshots/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload unit test reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: SONORA-test-reports
+          path: app/build/reports/tests/
+          retention-days: 7
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
@@ -58,7 +133,7 @@ jobs:
           ls -lh "$APK_PATH"
 
       - name: Upload SONORA-debug-apk artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: SONORA-debug-apk
           path: ${{ steps.verify_debug.outputs.apk_path }}
@@ -71,19 +146,25 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.build_release == true)
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
+      # The default package list of setup-android@v3 includes the long-removed
+      # `tools` package, which makes sdkmanager exit with code 1. Request only
+      # what we need; AGP downloads the compile SDK / build-tools on demand.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
 
       - name: Setup Gradle cache
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Ensure Gradle wrapper is executable
         run: chmod +x ./gradlew
@@ -132,7 +213,7 @@ jobs:
           ls -lh "$TARGET_APK"
 
       - name: Upload SONORA-release-apk artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: SONORA-release-apk
           path: ${{ steps.verify_release.outputs.apk_path }}

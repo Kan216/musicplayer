@@ -16,13 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.FilterChip
@@ -34,9 +36,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.filled.LibraryMusic
+import com.example.ui.components.EmptyState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,12 +53,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.pressClickable
+import com.example.ui.theme.SonoraShape
 import com.example.data.local.AlbumEntity
 import com.example.data.local.ArtistEntity
 import com.example.data.local.AudioSourceType
 import com.example.data.local.PlaylistSummary
 import com.example.data.local.SongEntity
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.a11yHeading
 import com.example.ui.components.ArtworkImage
 import com.example.ui.components.TrackRowItem
 
@@ -64,7 +72,11 @@ enum class LibraryFilter(val label: String) {
     ALBUMS("Albums"),
     ARTISTS("Artists"),
     YOUTUBE("YouTube"),
-    LOCAL("Local"),
+    LOCAL("On device"),
+    ;
+
+    /** U10: "what kind of thing" and "where it came from" are shown as two labelled groups. */
+    val isSourceFilter: Boolean get() = this == YOUTUBE || this == LOCAL
 }
 
 enum class LibrarySort(val label: String) {
@@ -91,9 +103,11 @@ fun LibraryScreen(
     onTrackMoreClick: (SongEntity) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    onOpenSettings: (() -> Unit)? = null,
 ) {
-    var selectedFilter by remember { mutableStateOf(LibraryFilter.ALL) }
-    var sortMode by remember { mutableStateOf(LibrarySort.RECENT) }
+    var selectedFilter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
 
     val sortedPlaylists = remember(playlists, sortMode) {
         when (sortMode) {
@@ -109,12 +123,13 @@ fun LibraryScreen(
     }
 
     val savedYouTubeSongs = remember(songs, sortMode) {
-        val list = songs.filter { it.sourceType == AudioSourceType.YOUTUBE_DISCOVERY }
+        val list = songs.filter { AudioSourceType.isYouTube(it.sourceType) }
         if (sortMode == LibrarySort.ALPHA) list.sortedBy { it.title.lowercase() }
         else list.sortedByDescending { it.addedAt }
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
@@ -133,9 +148,9 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Your Library",
+                    text = stringResource(R.string.title_library),
                     style = MaterialTheme.typography.displaySmall,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.a11yHeading().weight(1f),
                 )
                 IconButton(
                     onClick = onImportAudioClick,
@@ -144,7 +159,7 @@ fun LibraryScreen(
                     Icon(
                         imageVector = Icons.Filled.AudioFile,
                         contentDescription = stringResource(R.string.cd_import_audio),
-                        tint = MaterialTheme.colorScheme.secondary,
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
                 IconButton(
@@ -157,6 +172,19 @@ fun LibraryScreen(
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
+                if (onOpenSettings != null) {
+                    // U7: settings were only reachable from Home; offer them where people manage their music too.
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("library_settings_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.cd_settings),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
 
@@ -167,6 +195,23 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(LibraryFilter.entries) { filter ->
+                    if (filter == LibraryFilter.YOUTUBE) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .width(1.dp)
+                                    .height(24.dp)
+                                    .background(MaterialTheme.colorScheme.outline),
+                            )
+                            Text(
+                                text = stringResource(R.string.library_filter_from),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
                     FilterChip(
                         selected = selectedFilter == filter,
                         onClick = { selectedFilter = filter },
@@ -218,15 +263,14 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable {
+                        .pressClickable(shape = SonoraShape.md, pressedScale = 0.97f, onClick = {
                             if (likedSongs.isNotEmpty()) {
                                 selectedFilter = LibraryFilter.LIKED
                             }
-                        },
-                    shape = RoundedCornerShape(16.dp),
+                        }),
+                    shape = SonoraShape.md,
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
@@ -235,7 +279,7 @@ fun LibraryScreen(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(SonoraShape.md)
                                 .background(
                                     Brush.linearGradient(
                                         listOf(
@@ -250,7 +294,7 @@ fun LibraryScreen(
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Liked Songs", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.label_liked_songs), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
                             Text(
                                 "${likedSongs.size} favorite tracks",
                                 style = MaterialTheme.typography.bodySmall,
@@ -269,17 +313,17 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onOpenPlaylist(pl.id) }
+                        .pressClickable(shape = SonoraShape.md, pressedScale = 0.97f, onClick = { onOpenPlaylist(pl.id) })
                         .padding(8.dp)
                         .testTag("library_playlist_${pl.id}"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ArtworkImage(
                         artworkKey = pl.artworkKey,
+                        contentDescription = null,
                         modifier = Modifier
                             .size(58.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(SonoraShape.md),
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -304,8 +348,8 @@ fun LibraryScreen(
             if (likedSongs.isEmpty()) {
                 item {
                     LibraryEmptyHint(
-                        title = "No liked songs yet",
-                        body = "Tap the heart icon on any track to save it here for quick replay.",
+                        title = stringResource(R.string.empty_liked_title),
+                        body = stringResource(R.string.empty_liked_body),
                     )
                 }
             } else {
@@ -333,17 +377,17 @@ fun LibraryScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onOpenAlbum(album.id) }
+                            .pressClickable(shape = SonoraShape.md, pressedScale = 0.97f, onClick = { onOpenAlbum(album.id) })
                             .padding(8.dp)
                             .testTag("library_album_${album.id}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ArtworkImage(
                             artworkKey = album.artworkKey,
+                            contentDescription = null,
                             modifier = Modifier
                                 .size(58.dp)
-                                .clip(RoundedCornerShape(12.dp)),
+                                .clip(SonoraShape.md),
                         )
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -366,14 +410,14 @@ fun LibraryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onOpenArtist(artist.id) }
+                        .pressClickable(shape = SonoraShape.md, pressedScale = 0.97f, onClick = { onOpenArtist(artist.id) })
                         .padding(8.dp)
                         .testTag("library_artist_${artist.id}"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ArtworkImage(
                         artworkKey = artist.artworkKey,
+                        contentDescription = null,
                         modifier = Modifier
                             .size(58.dp)
                             .clip(CircleShape),
@@ -396,7 +440,7 @@ fun LibraryScreen(
             if (savedYouTubeSongs.isEmpty()) {
                 item {
                     LibraryEmptyHint(
-                        title = "No saved YouTube songs yet",
+                        title = stringResource(R.string.empty_youtube_saved_title),
                         body = "Open any song in Explore's in-app YouTube browser and tap the bookmark icon to save it here.",
                     )
                 }
@@ -447,24 +491,5 @@ fun LibraryScreen(
 
 @Composable
 private fun LibraryEmptyHint(title: String, body: String) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+    EmptyState(title = title, body = body, icon = Icons.Filled.LibraryMusic)
 }

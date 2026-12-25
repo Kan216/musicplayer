@@ -30,9 +30,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -40,6 +40,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayCircle
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -71,9 +74,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -81,6 +89,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
+import com.example.ui.theme.SonoraShape
+import com.example.data.download.DownloadStatus
+import com.example.data.download.YtDlpDownload
 import com.example.data.local.PlaylistSummary
 
 private val ALLOWED_YOUTUBE_HOSTS = setOf(
@@ -178,6 +189,8 @@ fun YouTubeBrowserScreen(
     onSaveTrack: (videoId: String, title: String, artist: String, playlistId: String?, saveToLiked: Boolean) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    downloads: List<YtDlpDownload> = emptyList(),
+    onDownloadAudio: (videoId: String, title: String?, artist: String?, playlistId: String?) -> Unit = { _, _, _, _ -> },
 ) {
     val context = LocalContext.current
     var musicMode by remember(preferMusicMode) { mutableStateOf(preferMusicMode) }
@@ -314,7 +327,7 @@ fun YouTubeBrowserScreen(
                             Text(if (musicMode) "Search YouTube Music…" else "Search YouTube…")
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(50),
+                        shape = SonoraShape.pill,
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Filled.Search,
@@ -331,7 +344,7 @@ fun YouTubeBrowserScreen(
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                             focusedBorderColor = MaterialTheme.colorScheme.tertiary,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.08f),
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -348,13 +361,24 @@ fun YouTubeBrowserScreen(
                             tint = MaterialTheme.colorScheme.onBackground,
                         )
                     }
+                    IconButton(
+                        onClick = ::openExternalBrowser,
+                        modifier = Modifier.testTag("youtube_browser_external"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.OpenInBrowser,
+                            contentDescription = "Open in external browser",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
 
                 // Row 2: Navigation + YouTube / YT Music Toggle + Save Link + Open External
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -362,7 +386,7 @@ fun YouTubeBrowserScreen(
                         IconButton(
                             onClick = { webViewRef?.goBack() },
                             enabled = !rendererCrashed && canGoBack,
-                            modifier = Modifier.testTag("youtube_browser_back"),
+                            modifier = Modifier.size(40.dp).testTag("youtube_browser_back"),
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -373,7 +397,7 @@ fun YouTubeBrowserScreen(
                         IconButton(
                             onClick = { webViewRef?.goForward() },
                             enabled = !rendererCrashed && canGoForward,
-                            modifier = Modifier.testTag("youtube_browser_forward"),
+                            modifier = Modifier.size(40.dp).testTag("youtube_browser_forward"),
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -385,9 +409,9 @@ fun YouTubeBrowserScreen(
 
                     // YouTube / YT Music segmented toggle
                     Surface(
-                        shape = RoundedCornerShape(50),
+                        shape = SonoraShape.pill,
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Row(
                             modifier = Modifier.padding(3.dp),
@@ -411,6 +435,19 @@ fun YouTubeBrowserScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        val currentVideo = detectedVideoId
+                        val currentTask = currentVideo?.let { vid -> downloads.firstOrNull { it.id == vid } }
+                        IconButton(
+                            onClick = {
+                                if (currentVideo != null && currentTask?.status?.isActive != true) {
+                                    onDownloadAudio(currentVideo, currentPageTitle.takeIf { it.isNotBlank() && it != "YouTube Track" }, null, null)
+                                }
+                            },
+                            enabled = !currentVideo.isNullOrBlank(),
+                            modifier = Modifier.testTag("youtube_browser_download_button"),
+                        ) {
+                            DownloadStateIcon(task = currentTask, enabled = !currentVideo.isNullOrBlank())
+                        }
                         IconButton(
                             onClick = { showSaveDialog = true },
                             enabled = !detectedVideoId.isNullOrBlank(),
@@ -425,17 +462,6 @@ fun YouTubeBrowserScreen(
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                                 },
                                 modifier = Modifier.size(21.dp),
-                            )
-                        }
-                        IconButton(
-                            onClick = ::openExternalBrowser,
-                            modifier = Modifier.testTag("youtube_browser_external"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.OpenInBrowser,
-                                contentDescription = "Open in external browser",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp),
                             )
                         }
                     }
@@ -467,9 +493,9 @@ fun YouTubeBrowserScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(24.dp),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = SonoraShape.lg,
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.1f)),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -614,6 +640,12 @@ fun YouTubeBrowserScreen(
                         },
                     )
                 }
+                DownloadStatusPill(
+                    task = downloads.firstOrNull { it.status.isActive },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 16.dp),
+                )
             }
         }
     }
@@ -625,8 +657,9 @@ fun YouTubeBrowserScreen(
             initialTitle = currentPageTitle.ifBlank { searchText.ifBlank { "YouTube Track" } },
             playlists = playlists,
             onDismiss = { showSaveDialog = false },
-            onConfirm = { title, artist, playlistId, saveToLiked ->
+            onConfirm = { title, artist, playlistId, saveToLiked, downloadAudio ->
                 onSaveTrack(activeVideoId, title, artist, playlistId, saveToLiked)
+                if (downloadAudio) onDownloadAudio(activeVideoId, title, artist, null)
                 showSaveDialog = false
             },
         )
@@ -643,9 +676,14 @@ private fun ModeTogglePill(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(50),
+        shape = SonoraShape.pill,
         color = if (selected) MaterialTheme.colorScheme.tertiary else Color.Transparent,
-        modifier = Modifier.testTag(tag),
+        modifier = Modifier
+            .testTag(tag)
+            .semantics {
+                this.selected = selected
+                role = Role.Tab
+            },
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -673,11 +711,12 @@ private fun SaveYouTubeTrackDialog(
     initialTitle: String,
     playlists: List<PlaylistSummary>,
     onDismiss: () -> Unit,
-    onConfirm: (title: String, artist: String, playlistId: String?, saveToLiked: Boolean) -> Unit,
+    onConfirm: (title: String, artist: String, playlistId: String?, saveToLiked: Boolean, downloadAudio: Boolean) -> Unit,
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var artist by remember { mutableStateOf("YouTube Artist") }
     var saveToLiked by remember { mutableStateOf(true) }
+    var downloadAudio by remember { mutableStateOf(true) }
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -705,7 +744,7 @@ private fun SaveYouTubeTrackDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(SonoraShape.sm)
                         .clickable { saveToLiked = !saveToLiked }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -715,6 +754,28 @@ private fun SaveYouTubeTrackDialog(
                         onCheckedChange = { saveToLiked = it },
                     )
                     Text("Save to Liked Songs", style = MaterialTheme.typography.bodyMedium)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(SonoraShape.sm)
+                        .clickable { downloadAudio = !downloadAudio }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = downloadAudio,
+                        onCheckedChange = { downloadAudio = it },
+                        modifier = Modifier.testTag("save_youtube_download_checkbox"),
+                    )
+                    Column {
+                        Text("Download audio for offline", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Uses yt-dlp · plays without internet",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 if (playlists.isNotEmpty()) {
                     Text(
@@ -727,7 +788,7 @@ private fun SaveYouTubeTrackDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(SonoraShape.sm)
                                     .clickable {
                                         selectedPlaylistId = if (selectedPlaylistId == pl.id) null else pl.id
                                     }
@@ -754,11 +815,11 @@ private fun SaveYouTubeTrackDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(title, artist, selectedPlaylistId, saveToLiked) },
+                onClick = { onConfirm(title, artist, selectedPlaylistId, saveToLiked, downloadAudio) },
                 enabled = title.isNotBlank(),
                 modifier = Modifier.testTag("save_youtube_confirm"),
             ) {
-                Text("Save Link")
+                Text(if (downloadAudio) "Save & Download" else "Save Link")
             }
         },
         dismissButton = {
@@ -767,4 +828,84 @@ private fun SaveYouTubeTrackDialog(
             }
         },
     )
+}
+
+@Composable
+private fun DownloadStateIcon(task: YtDlpDownload?, enabled: Boolean) {
+    when {
+        task != null && task.status.isActive -> Box(contentAlignment = Alignment.Center) {
+            if (task.status == DownloadStatus.DOWNLOADING && task.progress >= 0f) {
+                CircularProgressIndicator(
+                    progress = { task.progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.size(24.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.White.copy(alpha = 0.12f),
+                )
+            } else {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.Download,
+                contentDescription = stringResource(R.string.cd_download),
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(12.dp),
+            )
+        }
+        task?.status == DownloadStatus.COMPLETED -> Icon(
+            imageVector = Icons.Filled.DownloadDone,
+            contentDescription = "Downloaded",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(21.dp),
+        )
+        else -> Icon(
+            imageVector = Icons.Filled.Download,
+            contentDescription = stringResource(R.string.cd_download),
+            tint = if (enabled) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+            },
+            modifier = Modifier.size(21.dp),
+        )
+    }
+}
+
+@Composable
+private fun DownloadStatusPill(task: YtDlpDownload?, modifier: Modifier = Modifier) {
+    AnimatedVisibility(visible = task != null, modifier = modifier.zIndex(1f)) {
+        val current = task ?: return@AnimatedVisibility
+        Surface(
+            shape = SonoraShape.pill,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            tonalElevation = 6.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                val pct = if (current.status == DownloadStatus.DOWNLOADING && current.progress >= 0f) {
+                    " · ${(current.progress * 100).toInt()}%"
+                } else ""
+                Text(
+                    text = "Downloading ${current.title}$pct",
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 260.dp),
+                )
+            }
+        }
+    }
 }

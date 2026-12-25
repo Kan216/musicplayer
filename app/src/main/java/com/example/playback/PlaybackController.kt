@@ -14,6 +14,7 @@ import com.example.data.local.AudioSourceType
 import com.example.data.local.SongEntity
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.repository.MusicRepository
+import com.example.ui.components.resolveLocalArtworkRes
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -203,6 +204,7 @@ class PlaybackController(
                             .setTitle(item.title)
                             .setArtist(item.artistName)
                             .setAlbumTitle(item.albumTitle)
+                            .setArtworkUri(artworkUriFor(item.artworkKey))
                             .build()
                     )
                     .build()
@@ -346,6 +348,7 @@ class PlaybackController(
                             .setTitle(resolved.title)
                             .setArtist(resolved.artistName)
                             .setAlbumTitle(resolved.albumTitle)
+                            .setArtworkUri(artworkUriFor(resolved.artworkKey))
                             .build()
                     )
                     .build()
@@ -395,4 +398,13 @@ class PlaybackController(
         controllerFuture = null
         mediaController = null
     }
+
+    /** Lock screen / notification artwork: remote thumbnails, downloaded covers or bundled art. */
+    private fun artworkUriFor(artworkKey: String): Uri =
+        if (artworkKey.startsWith("http") || artworkKey.startsWith("file:")) {
+            Uri.parse(artworkKey)
+        } else {
+            Uri.parse("android.resource://${context.packageName}/${resolveLocalArtworkRes(artworkKey)}")
+        }
+
 }
